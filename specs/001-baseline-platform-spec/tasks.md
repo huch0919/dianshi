@@ -48,8 +48,8 @@
 
 - [ ] T006 [M0] 搭建 Maven 多模块骨架（10 个模块）并配置 ArchUnit 依赖方向断言 — `backend/pom.xml`、`backend/*/pom.xml`、`backend/platform-common/src/test/java/com/dianshi/arch/ModuleBoundaryTest.java`
   - 依赖：T001、T003 ｜ 并行：
-  - 验收：`mvn -q clean verify` 成功；故意在 `matching` 中引入对 `settlement` 的 import 时 `ModuleBoundaryTest` 失败
-  - 关联：plan「模块边界与依赖方向」
+  - 验收：`mvn -q clean verify` 成功；四条断言分别注入违规代码后必失败：`matching` import `settlement`、`settlement` import 任意业务模块仓储、业务模块直连 `ds_settlement` 数据源、`catalog`/`demand`/`reputation` import 他域仓储或 `ops` 直连业务库
+  - 关联：plan「模块边界与依赖方向」、D2、D15、D16
 
 - [ ] T007 [M0] 装配三数据源与 Flyway 基线（`ds_domain` / `ds_settlement` / `ds_pii`），账号按库授权 — `backend/platform-bootstrap/src/main/java/com/dianshi/bootstrap/DataSourceConfig.java`、`backend/deploy/mysql/init/01-databases.sql`
   - 依赖：T006 ｜ 并行：
@@ -178,8 +178,8 @@
 
 - [ ] T030 [M2] 实现 `student_profile` 表与仓储（未成年人标记、`consent_ref`） — `backend/demand/src/main/java/com/dianshi/demand/student/StudentProfile.java`
   - 依赖：T007 ｜ 并行：[P]
-  - 验收：`minor_flag` 默认 1；无 `consent_ref` 的未成年档案在创建时被拒（见 `data-model.md` 的 `student_profile.minor_flag`、`student_profile.consent_ref`）
-  - 关联：FR-004、FR-038
+  - 验收：`minor_flag` 默认 1 且由 `grade_band` 派生（不采集出生日期）；无 `consent_ref` 的未成年档案在创建时被拒；缺 `DemandCreate.guardianConsent` 返回 `422 MINOR_CONSENT_REQUIRED`，成功后 `Demand` 返回 `minorFlag/consentStatus/consentRef`（见 `data-model.md` 的 `student_profile.minor_flag`、`student_profile.consent_ref`）
+  - 关联：FR-004、FR-038、宪法 VIII
 
 - [ ] T031 [M2] 实现 `demand_profile` 版本化（新版本插入、旧版本 `active=0`） — `backend/demand/src/main/java/com/dianshi/demand/demand/DemandProfileService.java`
   - 依赖：T030 ｜ 并行：
@@ -223,8 +223,15 @@
 
 - [ ] T039 [M2] 实现家长建档页与匹配结果页（理由可展开、可追问） — `frontend/src/modules/parent/demand/`、`frontend/src/modules/parent/matching/`
   - 依赖：T011、T032、T037 ｜ 并行：
-  - 验收：页面完成建档并展示 3–5 位候选；每位展示单价、时段、距离或线上；点击「为什么推荐他」展示理由明细
-  - 关联：US1、US2
+  - 验收：页面完成建档并展示 3–5 位候选；每位展示单价、时段、距离或线上；点击「为什么推荐他」展示理由明细；候选不足 3 位时展示不足原因与可放宽项（如放宽距离/时段/风格），并提供一键放宽重匹配
+  - 关联：US1、US2、FR-006
+
+### H3 追加（候选不足可放宽，编号后置）
+
+- [ ] T110 [M2] 实现候选不足时的可放宽建议：返回 `relaxable[]`（距离/时段/风格/预算/线上）与不足原因，支持一键放宽后重匹配 — `backend/matching/src/main/java/com/dianshi/matching/RelaxationAdvisor.java`
+  - 依赖：T033、T034 ｜ 并行：
+  - 验收：候选 <3 时返回 409 `INSUFFICIENT_TEACHERS`，响应含 `insufficientReason` 与至少一项 `relaxable`（`code`、当前值、建议值、预计新增候选数）；按建议放宽后重匹配返回 ≥3 位；候选 ≥3 时不出现该错误；放宽不改写原 `demand_profile` 版本
+  - 关联：FR-006、US2 场景 5、T039、契约 `RelaxableCondition`
 
 ---
 
@@ -237,8 +244,8 @@
 
 - [ ] T041 [M3] 实现 `trial_lesson` 与 `order` 状态机（含终态不可逆与非法迁移拒绝） — `backend/booking/src/main/java/com/dianshi/booking/statemachine/OrderStates.java`、`TrialStates.java`
   - 依赖：T003 ｜ 并行：
-  - 验收：`REFUNDED` 状态再触发 `PAID` 抛异常；迁移表覆盖 `data-model.md` 第 6/5 节全部状态
-  - 关联：FR-020、plan D5
+  - 验收：`REFUNDED` 状态再触发 `PAID` 抛异常；迁移表覆盖 `data-model.md` 第 6/5 节全部状态；`REFUNDING/REFUNDED/SETTLED` 无对外置位方法，只能由事件监听器推进
+  - 关联：FR-020、plan D5、D15
 
 - [ ] T042 [M3] 为试课预约与下单接入幂等（`trial:{studentNo}:{teacherNo}`、`order:{demandNo}:{packageLessons}`） — `backend/booking/src/main/java/com/dianshi/booking/app/BookingIdempotency.java`
   - 依赖：T004、T041 ｜ 并行：
@@ -272,7 +279,7 @@
 
 - [ ] T048 [M3] 实现托管入账：`escrow_account` 建账 + `settlement_ledger(ESCROW_IN)` 落账（仅 settlement 可写） — `backend/settlement/src/main/java/com/dianshi/settlement/escrow/EscrowService.java`
   - 依赖：T007、T009、T047 ｜ 并行：
-  - 验收：下单支付回调后 `escrow_account.balance = total_in` 且 `total_settled=0`；平台账户无该笔入账
+  - 验收：调用 `contracts/internal-escrow-api.yaml` 的 `POST /internal/escrow/deposit-callback` 后 `escrow_account.balance = total_in` 且 `total_settled=0`；同一 `escrowTxnNo` 重推返回 `duplicate=true` 且余额不变；平台账户无该笔入账
   - 关联：FR-019、SC-008、宪法 II
 
 - [ ] T049 [M3] 实现首课不满意全额退款（无需举证），复用退款流水与幂等键 — `backend/settlement/src/main/java/com/dianshi/settlement/refund/TrialRefundService.java`
@@ -290,6 +297,13 @@
   - 验收：下单页展示单价、课时数、总额、服务费费率区间；支付后状态变 `IN_ESCROW`
   - 关联：US3、US5、FR-019
 
+### H2 追加（爽约退款比例，编号后置）
+
+- [ ] T109 [M3] 实现爽约判定与退款比例：按责任方写入 `no_show_party`/`no_show_at`/`refund_ratio_bps`，并驱动全额退款、半额退款或教师补偿 — `backend/booking/src/main/java/com/dianshi/booking/lesson/NoShowService.java`
+  - 依赖：T047、T049 ｜ 并行：
+  - 验收：教师或平台原因全退（10000 bps）且该课次不计入教师履约；家长开课前 2 小时内取消或缺席退 50%（5000 bps），剩余 50% 计入教师补偿；家长提前 2 小时及以上取消全退；责任方与比例对家长端、教师端均可见（`Lesson.noShowParty/noShowAt/refundRatioBps`）且可追溯；非 0/5000/10000 的比例落库被拒
+  - 关联：FR-014、US3 场景 5、risk F5
+
 ---
 
 ## M4 履约与结算（US5 消课确认与结算）
@@ -301,8 +315,8 @@
 
 - [ ] T053 [M4] 实现 `lesson` 状态机与 `settlement_ledger` 终态约束（一节一课一条结算流水） — `backend/booking/src/main/java/com/dianshi/booking/statemachine/LessonStates.java`、`backend/settlement/src/main/java/com/dianshi/settlement/ledger/LedgerGuard.java`
   - 依赖：T003、T041 ｜ 并行：
-  - 验收：`uk_lesson_entry` 冲突时第二次写入失败；`CANCELED` 后不可转 `SETTLED`
-  - 关联：FR-020、FR-023
+  - 验收：`uk_lesson_entry` 冲突时第二次写入失败；`CANCELED` 后不可转 `SETTLED`；`backend/settlement` 全模块无任何对 `order`/`lesson` 表的 SQL（静态扫描断言）
+  - 关联：FR-020、FR-023、plan D15
 
 - [ ] T054 [M4] 为消课确认与 T+1 结算接入幂等（`{orderNo}:confirm:{lessonNo}`、`{orderNo}:settle:{lessonNo}`） — `backend/booking/src/main/java/com/dianshi/booking/app/ConfirmIdempotency.java`、`backend/settlement/src/main/java/com/dianshi/settlement/settle/SettleIdempotency.java`
   - 依赖：T004、T053 ｜ 并行：
@@ -326,8 +340,8 @@
 
 - [ ] T058 [M4] 实现结算消费端：按 `CONFIRMED` 课次生成教师收入与服务费流水（T+1 批次） — `backend/settlement/src/main/java/com/dianshi/settlement/settle/SettleConsumer.java`
   - 依赖：T048、T057 ｜ 并行：
-  - 验收：结算额 = `unit_price − round(unit_price × fee_bps / 10000)`；次日批次执行后状态 `SETTLED`
-  - 关联：FR-021、SC-009、plan D3
+  - 验收：结算额 = `unit_price − round(unit_price × fee_bps / 10000)`；结算只写 `settlement_ledger` 并发布 `SettlementCompleted`，不更新 `lesson.status`（由 T097 推进）
+  - 关联：FR-021、SC-009、plan D3、D15
 
 - [ ] T059 [M4] 实现超时扫描：逾期未确认转 `PENDING_ARBITRATION`，既不结算也不退款 — `backend/booking/src/main/java/com/dianshi/booking/job/ConfirmTimeoutJob.java`
   - 依赖：T056 ｜ 并行：
@@ -341,8 +355,8 @@
 
 - [ ] T061 [M4] 实现未消课部分退款与 `refund_record`（待仲裁金额单独扣减） — `backend/settlement/src/main/java/com/dianshi/settlement/refund/PartialRefundService.java`
   - 依赖：T059、T048 ｜ 并行：
-  - 验收：退款额 = 剩余课时 × 单价；待仲裁课次金额不返还且单独列示
-  - 关联：US7 场景 1/5、FR-028、FR-030
+  - 验收：退款额 = 剩余课时 × 单价；待仲裁课次金额不返还且单独列示；退款完成发布 `RefundCompleted`（失败发布 `RefundFailed`），不直接改 `order.status`
+  - 关联：US7 场景 1/5、FR-028、FR-030、plan D15
 
 - [ ] T062 [M4] 编写幂等与并发专项测试（重复确认、并发确认、MQ 重投、乱序） — `backend/settlement/src/test/java/com/dianshi/settlement/IdempotencyConcurrencyTest.java`
   - 依赖：T054、T060 ｜ 并行：
@@ -353,6 +367,39 @@
   - 依赖：T011、T057、T061 ｜ 并行：
   - 验收：订单页展示已消课/待仲裁/剩余；确认后状态即时更新；收入页展示课时金额、服务费、到手三项
   - 关联：US5、FR-021
+
+### C2 追加（事件回写，编号后置以保持既有引用不变）
+
+- [ ] T097 [M4] 在 booking 侧消费 `SettlementCompleted` 事件，幂等推进 `lesson.status=SETTLED` 与 `order.status=COMPLETED` — `backend/booking/src/main/java/com/dianshi/booking/event/SettlementEventListener.java`
+  - 依赖：T053、T058 ｜ 并行：
+  - 验收：重复投递同一事件不改变已到状态；乱序（先收到后续课次事件）不跳过中间态；`settlement` 模块无对 `lesson/order` 的写操作
+  - 关联：plan D15、FR-020、FR-023
+
+- [ ] T098 [M4] 在 booking 侧消费 `RefundCompleted/RefundFailed` 事件，推进 `order.status` 并记录失败原因待人工补偿 — `backend/booking/src/main/java/com/dianshi/booking/event/RefundEventListener.java`
+  - 依赖：T053、T061 ｜ 并行：
+  - 验收：`RefundCompleted` 后订单转 `REFUNDED`；`RefundFailed` 后订单保持 `REFUNDING` 并生成补偿待办；同一 `refundNo` 重复消费只生效一次
+  - 关联：plan D15、FR-028、FR-030
+
+**Checkpoint M4（事件回写）**：人为停掉结算消费者后，`order.status` 不变但资金流水已生成；重启消费后状态补齐，日对账无差异。
+
+### H6 追加（托管回调，编号后置）
+
+- [ ] T099 [M3] 实现托管回调入口：mTLS + `X-Escrow-Signature` 验签、时间戳/nonce 防重放、原文落 `escrow_callback`、按 `escrowTxnNo` 幂等 — `backend/settlement/src/main/java/com/dianshi/settlement/escrow/EscrowCallbackController.java`、`EscrowCallbackService.java`
+  - 依赖：T007、T048 ｜ 并行：
+  - 验收：`mvn -pl settlement test -Dtest=EscrowCallbackTest` 通过；覆盖签名错误 401、时间戳超 5 分钟拒绝、重复推送 `duplicate=true` 且不重复记账、`amountCents` 与订单不一致时置 `process_status=FAILED` 不入账
+  - 关联：plan D3、宪法 II、risk F8
+
+- [ ] T100 [M4] 实现退款结果回调：`REFUND + SUCCESS` 推进 `refund_record=DONE` 并发 `RefundCompleted`；`FAILED` 记失败原因并发 `RefundFailed` 进入人工补偿 — `backend/settlement/src/main/java/com/dianshi/settlement/refund/RefundCallbackService.java`
+  - 依赖：T061、T099 ｜ 并行：
+  - 验收：伪造签名回调被拒；`FAILED` 回调后 `refund_record.status=FAILED` 且生成补偿待办；同一 `escrowTxnNo` 重复回调只生效一次
+  - 关联：FR-028、FR-030、plan D15
+
+### H8 追加（退款失败重试与人工补偿，编号后置）
+
+- [ ] T112 [M4] 实现退款失败重试与人工补偿：按 `next_retry_at` 退避重试，连续 3 次失败置 `manual_required=1` 并生成 `ops_case`，对账差额自动补单 — `backend/settlement/src/main/java/com/dianshi/settlement/refund/RefundRetryScheduler.java`、`backend/ops/src/main/java/com/dianshi/ops/case/OpsCaseService.java`
+  - 依赖：T005、T061、T100 ｜ 并行：
+  - 验收：`RefundFailed` 后必写 `fail_code` 与 `next_retry_at`；重试成功转 `DONE` 并发 `RefundCompleted`；连续 3 次失败置 `manual_required=1` 并生成 `ops_case(type=REFUND_COMPENSATION)` 且带 SLA 截止时间；重试期间订单保持 `REFUNDING`，不允许静默终止；对账发现托管退款差额时自动补建工单且不重复补单
+  - 关联：FR-028、FR-030、plan D15、risk F10
 
 ---
 
@@ -395,13 +442,30 @@
 
 - [ ] T071 [M5] 实现权益换算：曝光配额、派单优先级、费率档位；按自然月有效课时定档且不回溯 — `backend/reputation/src/main/java/com/dianshi/reputation/credit/TierCalculator.java`
   - 依赖：T070、T008 ｜ 并行：
-  - 验收：档位仅在次月 1 日变更；已成交订单 `fee_tier` 不变
-  - 关联：FR-026、FR-027、plan「待定参数」
+  - 验收：档位仅在次月 1 日变更；已成交订单 `fee_tier` 不变；积分兑换所得档位只作用于生效期内新订单，到期回落且不回溯
+  - 关联：FR-026、FR-027、plan「待定参数」、D17
 
 - [ ] T072 [M5] 实现家长与学生双评页面及教师信用页（积分来源可查看） — `frontend/src/modules/parent/review/`、`frontend/src/modules/teacher/credit/`
   - 依赖：T011、T069、T071 ｜ 并行：
-  - 验收：学生 <12 岁时代评开关出现；教师信用页可查看每笔积分来源
-  - 关联：US6、FR-025
+  - 验收：学生 <12 岁时代评开关出现；教师信用页可查看每笔积分来源、可兑换权益与兑换记录（兑换接口见 T106）
+  - 关联：US6、FR-025、FR-027
+
+### H5 追加（积分兑换，编号后置）
+
+- [ ] T106 [M5] 实现积分兑换服务：白名单校验、可用积分校验、写 `credit_redemption`、发权益生效事件（幂等键 `teacherNo:redeem:{itemType}:{requestId}`） — `backend/reputation/src/main/java/com/dianshi/reputation/credit/CreditRedemptionService.java`
+  - 依赖：T065、T070、T071 ｜ 并行：
+  - 验收：`itemType` 仅接受三值，其他值返回 422；可用积分不足返回 409 且不扣减；同一权益生效期内重复兑换返回 409；成功后 `remainingPoints = score − Σcost_points`
+  - 关联：FR-027、宪法 VI、plan D17
+
+- [ ] T107 [M5] 实现「积分不可变现」负向守卫与 CI 扫描：`credit_redemption` 无金额列、无现金类枚举、settlement 不引用积分类表 — `backend/reputation/src/test/java/com/dianshi/reputation/credit/CreditNonMonetaryTest.java`、`.github/workflows/ci.yml`
+  - 依赖：T106、T012 ｜ 并行：
+  - 验收：注入 `itemType=CASH` 或新增金额字段后测试/扫描必失败；`credit_redemption` 表结构断言无 `amount/price/balance_money` 等列；`backend/settlement` 对 `credit_*` 的引用数为 0
+  - 关联：宪法 VI、FR-027、risk F9
+
+- [ ] T108 [M5] 让 matching 消费曝光配额与派单优先级：配额限制曝光条数、优先级影响派单队列顺序，**均不得进入排序分** — `backend/matching/src/main/java/com/dianshi/matching/credit/BenefitConsumer.java`
+  - 依赖：T034、T106 ｜ 并行：
+  - 验收：教师积分提升后排序名次不变（只有信用分影响 CREDIT 特征）；配额用尽后不再出现在曝光位；派单队列顺序按优先级调整且可解释字段中不新增权重项
+  - 关联：FR-009、FR-027、宪法 III、宪法 VI
 
 ---
 
@@ -488,28 +552,55 @@
 
 - [ ] T088 [M7] 实现异常评价看板：同设备集中评分、亲属交易、无履约评价清单 — `backend/ops/src/main/java/com/dianshi/ops/risk/ReviewAnomalyQuery.java`
   - 依赖：T069、T072 ｜ 并行：
-  - 验收：构造 3 条同设备评价后清单命中并展示判定依据
-  - 关联：US9 场景 1、risk A5
+  - 验收：构造 3 条同设备评价后清单命中并展示判定依据；看板同时展示退款率、爽约率（按责任方分组）与纠纷率，口径与 T111 的质量指标定义一致
+  - 关联：US9 场景 1/场景 5、FR-039、risk A5
 
 - [ ] T089 [M7] 实现降权/冻结/清退并即时影响推荐与结算 — `backend/ops/src/main/java/com/dianshi/ops/action/AccountActionService.java`
   - 依赖：T023、T087 ｜ 并行：
   - 验收：冻结后 1 分钟内 ES 零命中；在途课时包按未消课部分进入退款流程
   - 关联：US9 场景 4、FR-041
 
-- [ ] T090 [M7] 实现教师全量导出（资质、评价、成交、积分）与 24 小时任务化 — `backend/catalog/src/main/java/com/dianshi/catalog/export/TeacherExportService.java`
-  - 依赖：T023、T070 ｜ 并行：
-  - 验收：导出包含四类明细、与库内逐条一致、且不含其他教师数据
-  - 关联：US 导出、FR-035、SC-011、宪法 VII
+- [ ] T090 [M7] 实现教师全量导出编排（ops 聚合各域端口，不跨域直查），含 24 小时下载凭证 — `backend/ops/src/main/java/com/dianshi/ops/export/TeacherExportOrchestrator.java`
+  - 依赖：T023、T070、T101、T102、T103、T104、T105 ｜ 并行：
+  - 验收：教师导出含资质、评价、成交、积分四类明细且与各域逐条一致；不含其他教师数据；`export_task.file_digest` 与下载文件一致；ops 无业务库 DataSource 配置（启动期断言）
+  - 关联：US 导出、FR-035、SC-011、宪法 VII、plan D16
 
-- [ ] T091 [M7] 实现家长侧导出（档案、订单、评价），未成年人字段屏蔽 — `backend/demand/src/main/java/com/dianshi/demand/export/GuardianExportService.java`
-  - 依赖：T031、T090 ｜ 并行：
-  - 验收：导出中未成年人身份类字段被屏蔽，其余字段完整
+- [ ] T091 [M7] 实现家长侧导出编排（档案、订单、评价），汇总各域裁剪结果 — `backend/ops/src/main/java/com/dianshi/ops/export/GuardianExportOrchestrator.java`
+  - 依赖：T031、T090、T102、T104、T105 ｜ 并行：
+  - 验收：导出中含 `minorMasked=true` 与 `blockedFields`（真实姓名、精确住址、证件号、行程轨迹），其余字段完整；`blockedFields` 取各域并集，不重复判定
+  - 关联：FR-035、FR-038、宪法 VIII
+
+- [ ] T092 [M7] 实现未成年人数据管控：字段白名单、单独授权、撤回后停用 — `backend/demand/src/main/java/com/dianshi/demand/privacy/MinorDataGuard.java`
+  - 依赖：T018、T030 ｜ 并行：
+  - 验收：撤回授权后新请求使用该学生数据被拒；已完成订单结算不受影响；未成年人字段按白名单返回，响应中未在白名单内的字段不出现且列入 `maskedFields`；教师端 `studentMinorFlag=true` 时仅返回昵称（见 `pii_guardian_consent.revoked_at`）
+  - 关联：FR-038、宪法 VIII、risk C3
+
+### H1 追加（域内只读导出端口，编号后置）
+
+- [ ] T101 [M7] 暴露 identity 只读导出端口：监护授权与 PII 元数据 — `backend/identity/src/main/java/com/dianshi/identity/export/ConsentExportController.java`
+  - 依赖：T017 ｜ 并行：是
+  - 验收：仅返回该 `subjectNo` 的授权记录；解密失败时只返回元数据不含明文；`X-Internal-Token` 无效返回 401
+  - 关联：FR-035、plan D16
+
+- [ ] T102 [M7] 暴露 demand 只读导出端口：学生档案与需求档案 — `backend/demand/src/main/java/com/dianshi/demand/export/ProfileExportController.java`
+  - 依赖：T030 ｜ 并行：是
+  - 验收：未成年人切片返回 `minorMasked=true` 与 `blockedFields`；不返回其他监护人的档案
   - 关联：FR-035、FR-038
 
-- [ ] T092 [M7] 实现未成年人数据管控：字段白名单、单独授权、撤回后停用 — `backend/identity/src/main/java/com/dianshi/identity/pii/MinorDataGuard.java`
-  - 依赖：T018、T030 ｜ 并行：
-  - 验收：撤回授权后新请求使用该学生数据被拒；已完成订单结算不受影响（见 `data-model.md` 的 `pii_guardian_consent.revoked_at`）
-  - 关联：FR-038、宪法 VIII、risk C3
+- [ ] T103 [M7] 暴露 catalog 只读导出端口：教师档案、资质、时段、单价 — `backend/catalog/src/main/java/com/dianshi/catalog/export/TeacherExportController.java`
+  - 依赖：T023 ｜ 并行：是
+  - 验收：仅返回本教师数据；不含订单与评价（出现跨域字段即失败）
+  - 关联：FR-035、宪法 VII
+
+- [ ] T104 [M7] 暴露 booking 只读导出端口：订单、课次、消课记录（不含资金流水） — `backend/booking/src/main/java/com/dianshi/booking/export/TransactionExportController.java`
+  - 依赖：T047 ｜ 并行：是
+  - 验收：返回订单与课次明细；响应中不出现任何资金金额字段（`settlement_ledger` 字段名扫描为零）
+  - 关联：FR-035、plan D2
+
+- [ ] T105 [M7] 暴露 reputation 只读导出端口：评价与积分快照 — `backend/reputation/src/main/java/com/dianshi/reputation/export/FeedbackExportController.java`
+  - 依赖：T070 ｜ 并行：是
+  - 验收：返回评价明细与快照序列；家长身份脱敏（仅昵称哈希）；积分无金额字段
+  - 关联：FR-035、FR-036
 
 - [ ] T093 [M7] 实现学科类黑名单拦截（需求创建与订单创建双入口） — `backend/demand/src/main/java/com/dianshi/demand/guard/SubjectBlacklistGuard.java`
   - 依赖：T032、T047 ｜ 并行：
@@ -530,6 +621,13 @@
   - 依赖：T083、T095 ｜ 并行：
   - 验收：V1–V9 全通过；匹配接口 p95 ≤ 800ms、消课确认 p95 ≤ 300ms、日对账差异为 0
   - 关联：plan 性能目标、SC-001~SC-011
+
+### H4 追加（质量指标口径，编号后置）
+
+- [ ] T111 [M7] 实现质量指标看板口径与计算：退款率、爽约率（按责任方分组）、纠纷率、一次消课成功率 — `backend/ops/src/main/java/com/dianshi/ops/metrics/QualityMetricsService.java`
+  - 依赖：T085、T088 ｜ 并行：
+  - 验收：每个指标给出分子、分母与统计窗口；退款率 = 退款订单数 ÷ 已支付订单数；爽约率按 `no_show_party` 分组（GUARDIAN/TEACHER/PLATFORM），分母为该责任方可归属课次数；纠纷率 = 纠纷数 ÷ 已完成订单数；退款或纠纷状态变更后 1 分钟内指标更新；指标只读且可下钻到对应清单
+  - 关联：FR-039、US9 场景 5、T088
 
 ---
 
@@ -575,15 +673,15 @@ T058 结算消费端 / T060 对账作业 / T062 幂等并发测试
 | 需求段 | 覆盖任务 |
 |---|---|
 | FR-001~FR-003 角色与权限 | T002、T017、T084、T089 |
-| FR-004~FR-010 建档与匹配 | T026~T039 |
-| FR-011~FR-014 试课 | T040、T042、T044~T046、T049、T050 |
+| FR-004~FR-010 建档与匹配 | T026~T039、T110 |
+| FR-011~FR-014 试课 | T040、T042、T044~T046、T049、T050、T109 |
 | FR-015~FR-018 入驻 | T013~T025 |
 | FR-019~FR-023 资金与消课 | T041、T043、T047~T049、T052~T062 |
-| FR-024~FR-027 评价与积分 | T064~T072 |
-| FR-028~FR-030 换师退费 | T061、T094、T085 |
+| FR-024~FR-027 评价与积分 | T064~T072、T106~T108 |
+| FR-028~FR-030 换师退费 | T061、T094、T085、T112 |
 | FR-031~FR-034 线下安全 | T073~T083 |
 | FR-035~FR-038 数据主权与合规 | T090~T093 |
-| FR-039~FR-041 运营风控 | T084~T089 |
+| FR-039~FR-041 运营风控 | T084~T089、T111 |
 | SC-007 理由一致性 | T035、T037、T038 |
 | SC-008/SC-009 资金与对账 | T048、T058、T060、T062 |
 | SC-010 一单一评 | T064、T068 |

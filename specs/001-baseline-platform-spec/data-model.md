@@ -71,6 +71,10 @@
 
 **索引**：`uk_student_no`、`idx_guardian (guardian_account_id)`、`idx_minor (minor_flag)`
 
+**未成年人规则**：`minor_flag` 由 `grade_band` 派生（PRIMARY/JUNIOR 判定为未成年），**不采集出生日期**；
+`minor_flag=1` 时 `consent_ref` 必须非空且指向有效的 `pii_guardian_consent`，否则建档失败（`MINOR_CONSENT_REQUIRED`）。
+契约侧对应 `DemandCreate.guardianConsent` 与 `Demand.minorFlag/consentStatus/consentRef/maskedFields`。
+
 ---
 
 ## 3. demand_profile（需求档案，含版本）
@@ -179,13 +183,17 @@
 - `idx_teacher_status_time (teacher_id, status, created_at)`
 - `idx_escrow (escrow_txn_no)`
 
-**状态机**（允许迁移，其余一律拒绝）：
+**状态机**（允许迁移，其余一律拒绝；**状态由 booking 依据 settlement 事件推进，settlement 不写本表**）：
 
 ```text
 CREATED → PAID → IN_ESCROW → PARTIALLY_CONSUMED → COMPLETED
                         ↘ REFUNDING → REFUNDED
 任意未终态 → CLOSED（仅运营风控，留痕）
 ```
+
+**状态归属**：`PAID/IN_ESCROW` 由支付与托管回调（booking）推进；`REFUNDING/REFUNDED` 由 `RefundRequested`
+（booking 发起）与 `RefundCompleted/RefundFailed`（settlement 发布）驱动；`COMPLETED` 由全部课次进入终态后由 booking 计算。
+settlement 侧只持有资金事实，不得持有业务状态副本。
 
 ---
 
@@ -207,6 +215,9 @@ CREATED → PAID → IN_ESCROW → PARTIALLY_CONSUMED → COMPLETED
 | confirm_deadline | DATETIME(3) | NOT NULL | 课后 +48h（默认参数） |
 | confirmed_at | DATETIME(3) | NULL | 家长确认时间 |
 | status | VARCHAR(24) | NOT NULL DEFAULT 'SCHEDULED' | SCHEDULED/STARTED/FINISHED/PENDING_CONFIRM/CONFIRMED/PENDING_ARBITRATION/SETTLED/CANCELED |
+| no_show_party | VARCHAR(12) | NULL | NONE/GUARDIAN/TEACHER/PLATFORM，爽约责任方（试课与正课均适用） |
+| no_show_at | DATETIME(3) | NULL | 爽约事实认定时间 |
+| refund_ratio_bps | SMALLINT UNSIGNED | NULL | 认定的退款比例（10000 全退 / 5000 半退 / 0 不退），仅爽约或争议场景写入 |
 
 **索引**：
 - `uk_lesson_no`
@@ -215,7 +226,7 @@ CREATED → PAID → IN_ESCROW → PARTIALLY_CONSUMED → COMPLETED
 - `idx_deadline_status (status, confirm_deadline)`：超时扫描（走仲裁）
 - `idx_room_time (room_id, scheduled_start)`：教室占用唯一性辅助校验
 
-**状态机**：
+**状态机**（状态归 booking 所有；`SETTLED` 仅由 `SettlementCompleted` 事件推进，禁止其他路径置位）：
 
 ```text
 SCHEDULED → STARTED → FINISHED → PENDING_CONFIRM → CONFIRMED → SETTLED
@@ -316,6 +327,32 @@ SCHEDULED/STARTED → CANCELED（爽约或提前取消）
 
 **规则**：任意时点分值 = 最近快照 + 其后事件 `delta` 之和；`credit_event` 不可更新/删除。
 
+**credit_redemption（积分兑换记录，只产权益、不产资金）**
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | BIGINT UNSIGNED PK | |
+| redemption_no | VARCHAR(32) UNIQUE | 兑换单号 |
+| teacher_id | BIGINT UNSIGNED | |
+| item_type | VARCHAR(24) | **仅** EXPOSURE_QUOTA / PRIORITY_BOOST / FEE_TIER |
+| cost_points | INT | 消耗分值（> 0） |
+| snapshot_id | BIGINT UNSIGNED | 兑换时依据的快照（可复算余额） |
+| benefit_value | VARCHAR(32) | 权益参数（配额数 / 优先级等级 / 档位码） |
+| status | VARCHAR(12) | APPLIED / EXPIRED / REVOKED |
+| effective_from | DATETIME(3) | 生效时间 |
+| expires_at | DATETIME(3) NULL | 到期时间（FEE_TIER 为 NULL，按自然月滚动） |
+
+索引：`uk_redemption_no`、`idx_teacher_time (teacher_id, effective_from)`、
+`uk_active_item (teacher_id, item_type, status)`（同一权益同时只允许一条生效记录）。
+
+约束：**本表无任何金额字段**；`item_type` 为固定三值白名单；兑换只写权益参数，
+不得写入或触发 `settlement_ledger`；每次兑换扣减可用积分（`score − Σ已消耗`），余额不得为负。
+
+`FEE_TIER` 语义：基准档位仍按自然月有效课时计算，兑换所得的是「在生效期内提升一档」；
+仅作用于生效期内新成交订单，历史订单沿用成交时费率，生效期结束后回到基准档（不回溯）。
+
+**规则**：任意时点分值 = 最近快照 + 其后事件 `delta` 之和；`credit_event` 不可更新/删除。
+
 ---
 
 ## 11. dispute（争议与仲裁）
@@ -362,9 +399,34 @@ SCHEDULED/STARTED → CANCELED（爽约或提前取消）
 
 **escrow_account（托管账户，`ds_settlement`）**：`id`、`order_no`、`total_in`、`total_settled`、
 `total_refunded`、`balance`、`status`；`uk_order_no`。约束：`balance = total_in − total_settled − total_refunded` 且 `balance ≥ 0`。
+`total_in` 只允许由 `escrow_callback` 中 `DEPOSIT + SUCCESS` 的回调推进，不接受其他写入路径。
+
+**export_task（导出任务，`ds_default`，属 ops 编排）**：`id`、`task_no`、`subject_type`（TEACHER/GUARDIAN）、
+`subject_no`、`sections` JSON（申请的域清单）、`status`（QUEUED/RUNNING/READY/EXPIRED/FAILED）、`file_ref`、
+`file_digest`、`minor_masked`、`blocked_fields` JSON、`requested_at`、`finished_at`、`expires_at`、`fail_reason`；
+`uk_task_no`、`idx_subject (subject_type, subject_no)`、`idx_status (status, requested_at)`。
+约束：每个域的数据只能经该域的只读导出端口获取并落 `sections`，不允许 ops 直连业务库；`expires_at` 到期后文件不可下载；
+`minor_masked=true` 时 `blocked_fields` 非空。
+
+**ops_case（运营工单，`ds_default`）**：`id`、`case_no`、`type`（REFUND_COMPENSATION/DISPUTE_ESCALATION/
+EXPORT_FAILURE/APPEAL）、`subject_ref`、`reason`、`status`（OPEN/PROCESSING/CLOSED）、`assignee`、
+`sla_due_at`、`resolution`、`created_at`、`closed_at`；`uk_case_no`、`idx_status_sla (status, sla_due_at)`、
+`idx_subject (type, subject_ref)`。约束：`type=REFUND_COMPENSATION` 时 `subject_ref` 必为 `refund_no`；
+关闭必须写 `resolution`，不允许直接删除。
+
+**escrow_callback（托管回调原文，`ds_settlement`）**：`id`、`escrow_txn_no`、`order_no`、`event_type`（DEPOSIT/REFUND）、
+`status`（SUCCESS/FAILED）、`amount_cents`、`currency`、`occurred_at`、`payload` JSON、`payload_digest`、
+`signature_ok`、`process_status`（RECEIVED/APPLIED/FAILED/RETRYING）、`received_at`；
+`uk_escrow_txn (escrow_txn_no, event_type)`、`idx_order (order_no)`、`idx_process (process_status, received_at)`。
+约束：同一 `escrow_txn_no` 重复推送只落一条，后续仅更新 `process_status` 与重试计数，不重复记账；原文保存供重放与对账。
 
 **refund_record（`ds_settlement`）**：`refund_no`、`order_no`、`lesson_no NULL`、`amount`、`reason_code`、
-`status`（CREATED/PROCESSING/DONE/FAILED）、`external_refund_no`、`idem_key`；`uk_idem`、`idx_order (order_no)`。
+`status`（CREATED/PROCESSING/DONE/FAILED）、`external_refund_no`、`idem_key`、`retry_count`、`next_retry_at`、
+`fail_code`、`manual_required`、`ops_case_no`；`uk_idem`、`idx_order (order_no)`、
+`idx_retry (status, next_retry_at)`（失败重试扫描）、`idx_manual (manual_required, status)`。
+
+约束：`status=FAILED` 时必须写 `fail_code` 且 `next_retry_at` 非空（自动重试）；连续失败达到阈值（默认 3 次）
+后置 `manual_required=1` 并生成 `ops_case`，**不允许静默终止**。
 
 **reconcile_batch（`ds_settlement`）**：`batch_no`、`biz_date`、`expected_amount`、`actual_amount`、
 `diff_amount`、`status`（OK/DIFF）、`detail` JSON；`uk_biz_date`。
@@ -407,9 +469,10 @@ lesson/order 1 ── n dispute
 | 课时费入托管、平台不可支配 | `escrow_account` 约束 + `settlement_ledger.entry_type` 白名单 + 资金库账号权限 |
 | 费率区间 8%–12% | `order.platform_fee_bps` CHECK + 配置校验 |
 | 结算仅由消课确认触发 | `lesson.status=CONFIRMED` 事件 + `settlement_ledger.uk_lesson_entry` |
+| 状态归属单向 | `order.status`/`lesson.status` 只由 booking 写入；settlement 仅发布 `SettlementCompleted`/`RefundCompleted`/`RefundFailed`，ArchUnit 断言 settlement 不引用 booking 仓储 |
 | 幂等 | `idempotency_record.uk_idem` + `settlement_ledger.uk_idem` |
 | 排序不可售卖 | `match_result` 无付费字段；`weights_version` 固定；排序因子仅六项（含 `CREDIT`），`credit_score_used` 不可改 |
 | 可解释 | `match_result.reasons` 非空且六项特征齐全 + 贡献度求和一致性 |
 | 一单一评 | `review.uk_order_reviewer` |
-| 积分不可变现 | `credit_event.event_type` 白名单；无现金类字段 |
+| 积分不可变现 | `credit_event.event_type` 白名单；`credit_redemption.item_type` 三值白名单；两表均无金额字段；settlement 对 `credit_*` 零引用 |
 | 未成年人限制 | `student_profile.minor_flag` + `pii_person.minor_flag` + 导出白名单 |

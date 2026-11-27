@@ -1,0 +1,182 @@
+openapi: 3.1.0
+info:
+  title: 点师 · 托管方回调 API（内部契约）
+  version: 0.1.0
+  description: |
+    托管合作方 → settlement 上下文的回调契约，仅在内网 / mTLS 通道暴露，不对家长端与教师端开放。
+
+    安全要求：
+    - 双向 TLS + `X-Escrow-Signature`（HMAC-SHA256，签名串 = `timestamp + "." + nonce + "." + rawBody`）。
+    - 时间戳容差 5 分钟，`nonce` 在容差窗口内不可重复。
+    - 幂等键为 `escrowTxnNo`（托管方流水号），重复推送必须返回 200 且 `duplicate=true`，不得重复记账。
+
+    失败语义：
+    - 本接口只做「结果登记」，不返回业务错误。记账失败时 settlement 内部进入重试，仍返回 200 让托管方停止重推。
+    - 所有回调原文落 `escrow_callback` 表，可按 `escrowTxnNo` 重放。
+tags:
+  - name: escrow
+    description: 托管入账与退款结果回调
+security:
+  - mtls: []
+paths:
+  /internal/escrow/deposit-callback:
+    post:
+      tags: [escrow]
+      summary: 托管入账结果回调（家长支付 → 课时费进入托管账户）
+      operationId: onEscrowDeposit
+      parameters:
+        - $ref: '#/components/parameters/EscrowSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EscrowCallbackRequest'
+      responses:
+        '200':
+          description: 已接收（幂等，重复推送同样返回 200）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EscrowCallbackAck'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /internal/escrow/refund-callback:
+    post:
+      tags: [escrow]
+      summary: 退款结果回调（托管账户 → 家长）
+      operationId: onEscrowRefund
+      parameters:
+        - $ref: '#/components/parameters/EscrowSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EscrowCallbackRequest'
+      responses:
+        '200':
+          description: 已接收（幂等）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EscrowCallbackAck'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /internal/escrow/transactions/{escrowTxnNo}:
+    get:
+      tags: [escrow]
+      summary: 按托管流水号查证（用于重放与对账补数）
+      operationId: getEscrowTransaction
+      parameters:
+        - name: escrowTxnNo
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        '200':
+          description: 单据状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EscrowTransaction'
+        '404':
+          description: 托管方无此流水
+components:
+  securitySchemes:
+    mtls: { type: mutualTLS }
+  parameters:
+    EscrowSignature:
+      name: X-Escrow-Signature
+      in: header
+      required: true
+      description: '`t=<unix秒>,n=<nonce>,v1=<hex(hmac_sha256(secret, t.n.rawBody))>`'
+      schema:
+        type: string
+        maxLength: 256
+  responses:
+    Unauthorized:
+      description: 签名缺失、过期或校验失败
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    EscrowCallbackRequest:
+      type: object
+      required: [escrowTxnNo, orderNo, eventType, status, amountCents, currency, occurredAt]
+      properties:
+        escrowTxnNo:
+          type: string
+          maxLength: 64
+          description: 托管方流水号，全局唯一，作为幂等键
+        orderNo:
+          type: string
+          maxLength: 32
+        eventType:
+          type: string
+          enum: [DEPOSIT, REFUND]
+          description: 必须与回调路径一致，不一致直接拒绝
+        status:
+          type: string
+          enum: [SUCCESS, FAILED]
+        amountCents:
+          type: integer
+          minimum: 1
+          description: 金额（分），必须与被引用的订单/退款单金额完全一致
+        currency:
+          type: string
+          enum: [CNY]
+        occurredAt:
+          type: string
+          format: date-time
+        failureCode:
+          type: string
+          maxLength: 32
+          description: status=FAILED 时必填，如 INSUFFICIENT_BALANCE / ACCOUNT_FROZEN
+        failureMessage:
+          type: string
+          maxLength: 256
+    EscrowCallbackAck:
+      type: object
+      required: [received, duplicate]
+      properties:
+        received:
+          type: boolean
+        duplicate:
+          type: boolean
+          description: true 表示该 escrowTxnNo 已处理过，本次未记账
+        escrowTxnNo:
+          type: string
+    EscrowTransaction:
+      type: object
+      required: [escrowTxnNo, orderNo, eventType, status, amountCents, occurredAt]
+      properties:
+        escrowTxnNo:
+          type: string
+        orderNo:
+          type: string
+        eventType:
+          type: string
+          enum: [DEPOSIT, REFUND]
+        status:
+          type: string
+          enum: [SUCCESS, FAILED]
+        amountCents:
+          type: integer
+        occurredAt:
+          type: string
+          format: date-time
+        failureCode:
+          type: string
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: ESCROW_SIGNATURE_INVALID
+        message:
+          type: string

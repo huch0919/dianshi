@@ -39,7 +39,7 @@ ArchUnit（模块边界与依赖方向断言）、契约测试（OpenAPI 请求/
 单机 Compose 需在 8C16G 内跑通全链路
 
 **Scale/Scope**: 首期目标 1 万注册家长、2 千教师、日均 500 单、峰值 50 QPS；
-11 张核心表、2 份 OpenAPI、双端共 28 个页面
+11 张核心表、4 份 OpenAPI（含内部托管回调与域内导出）、双端共 28 个页面
 
 ## Constitution Check
 
@@ -141,21 +141,29 @@ platform-api ──► identity / demand / catalog / matching / booking / reputa
                                             └──► settlement（仅经 SettlementPort + 领域事件）
 
 所有领域模块 ──► platform-common（仅共享内核，不含业务实体）
-settlement ──► 仅回写事件（SettlementCompleted / RefundCompleted），不反向依赖业务模块
-禁止：matching ──► settlement / ops；demand ──► settlement；任何模块 ──► settlement 仓储
+settlement ──► 只发布事件（SettlementCompleted / RefundCompleted / RefundFailed），由 booking 消费后自行推进
+              order/lesson 状态；settlement 既不依赖也不写入业务模块，业务状态字段不进入 ds_settlement
+ops ──► 各上下文的只读导出端口（HTTP 内部契约），负责跨域聚合与打包；不得直连业务库
+禁止：matching ──► settlement / ops；demand ──► settlement；任何模块 ──► settlement 仓储；
+      settlement ──► 任何业务模块仓储；catalog / demand / reputation / identity 跨上下文读他域表做导出（ArchUnit 断言）
 ```
+
+**状态归属（C2 决策）**：`order.status`、`lesson.status` 的唯一写入方是 `booking`。settlement 只记录资金事实
+（`escrow_account`、`settlement_ledger`、`refund_record`），通过 outbox 发布结果事件；booking 侧监听器做幂等消费，
+只允许向前推进（重复事件与乱序事件均不改变已到达的更后状态）。日对账作业作为最终兜底，发现状态与资金不一致时告警
+并重放事件，绝不由 settlement 直接改业务表。
 
 | 上下文 | 对外暴露 | 依赖 | 禁止 |
 |---|---|---|---|
-| identity | 鉴权、角色、PII 存取 | common | 依赖任何业务模块 |
-| demand | 档案 CRUD、版本查询 | common、identity | 直接访问资金表 |
-| catalog | 教师档案、资质、时段、导出 | common、identity、ES | 直接改写订单 |
+| identity | 鉴权、角色、PII 存取、**同意记录导出端口** | common | 依赖任何业务模块 |
+| demand | 档案 CRUD、版本查询、**家长数据导出端口** | common、identity | 直接访问资金表；读 booking/reputation 表 |
+| catalog | 教师档案、资质、时段、**教师数据导出端口** | common、identity、ES | 直接改写订单；读 booking/reputation 表 |
 | matching | 匹配、追问理由 | common、demand、catalog（只读） | 依赖 settlement、ops |
-| booking | 试课、订单、课次、消课 | common、demand、catalog、settlement(port) | 直接写资金表 |
-| settlement | 托管、结算、退款、对账 | common、identity(只读) | 依赖业务模块 |
-| reputation | 评价、积分事件、快照 | common、booking(只读事件) | 影响已成交价格 |
+| booking | 试课、订单、课次、消课、**订单/课次状态** | common、demand、catalog、settlement(port)、settlement 事件（只读） | 直接写资金表；绕过事件直接置 `SETTLED/REFUNDED` |
+| settlement | 托管、结算、退款、对账 | common、identity(只读) | 依赖业务模块；写 order/lesson 状态 |
+| reputation | 评价、积分事件、快照、**评价/积分导出端口** | common、booking(只读事件) | 影响已成交价格；读其他域表 |
 | safety | 行程、打卡、求助 | common、booking(只读) | 访问资金 |
-| ops | 风控、仲裁、处置 | common、全部(只读) + 处置命令 | 改价、改默认排序 |
+| ops | 风控、仲裁、处置、**导出编排与打包** | common、全部(只读端口 + 处置命令) | 改价、改默认排序、直连业务库 |
 
 ## 关键技术决策
 
@@ -175,6 +183,9 @@ settlement ──► 仅回写事件（SettlementCompleted / RefundCompleted）�
 | D12 | 金额全链路 `BIGINT` 分 + 费率 `bps` 整数；禁止 `double/BigDecimal` 入参 | 以元为单位 BigDecimal | 浮点误差不可接受；分与基点足够表达业务精度，且跨语言一致 |
 | D13 | 单前端应用双角色路由（家长端/教师端），共享组件与类型 | 双仓库双应用 | 两端口径高度重叠（订单、评价、导出），拆开会导致契约与组件重复维护 |
 | D14 | 评价权重规则化（设备重合、关系链、履约历史）落 `weight_bps`，可复算 | 人工判定 / 纯模型判定 | 原则 V 要求「必须可识别并衰减」，规则化权重可出证据、可申诉 |
+| D15 | 订单/课次状态归 `booking` 独占，settlement 只发布 `SettlementCompleted`/`RefundCompleted`/`RefundFailed`，由 booking 幂等消费推进 | settlement 直接更新 `order.status`/`lesson.status` | 直接更新会让 settlement 反向依赖业务模块，破坏「资金上下文独立」；事件回写保留单向依赖，且失败可重放、可用日对账校准 |
+| D16 | 全量导出由 `ops` 编排：各上下文只暴露**本域只读导出端口**，ops 聚合、脱敏、打包并生成下载凭证 | 在 catalog / demand 内跨域查询后聚合；各端自行打包 | 跨域查询会形成隐性耦合（catalog 需要 reputation 与 booking 数据），并绕过各域的字段权限；ops 本已承担「数据导出、未成年人管控」，聚合放这里职责一致，且端口可按域审计 |
+| D17 | 积分兑换只写 `credit_redemption` 的权益记录（曝光配额 / 派单优先级 / 费率档位），由 matching 读配额与优先级、settlement 读档位；兑换不产生任何资金流水 | 积分折现、抵扣课时费、账号间转让；兑换直接改订单价格 | 原则 VI 要求积分不可变现；权益化兑换让「消耗」可审计（`cost_points` + 快照余额），且与资金路径彻底隔离；直接改价会破坏历史订单价格不可变 |
 
 ## Phase 0 研究结论（详见 research.md）
 
@@ -187,6 +198,8 @@ settlement ──► 仅回写事件（SettlementCompleted / RefundCompleted）�
 - [data-model.md](./data-model.md)：11 张核心表、字段、索引、状态机与幂等表设计。
 - [contracts/parent-api.yaml](./contracts/parent-api.yaml)：家长端契约（匹配、试课、下单、消课、评价、退款、导出）。
 - [contracts/teacher-api.yaml](./contracts/teacher-api.yaml)：教师端契约（入驻、档期、接单、课表、收入、导出）。
+- [contracts/internal-escrow-api.yaml](./contracts/internal-escrow-api.yaml)：托管方回调契约（入账结果、退款结果、按流水查证），仅内网 mTLS + HMAC 签名，`escrowTxnNo` 为幂等键。
+- [contracts/internal-export-api.yaml](./contracts/internal-export-api.yaml)：域内只读导出契约（identity / demand / catalog / booking / reputation 五个切片端口），供 ops 编排聚合，禁止跨域拼装。
 - [quickstart.md](./quickstart.md)：Compose 起服务 + 端到端验证脚本说明。
 - [risks.md](./risks.md)：合规、资金、安全、冷启动四类风险与缓解措施。
 

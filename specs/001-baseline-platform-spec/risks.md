@@ -12,9 +12,10 @@
 |---|---|---|---|---|
 | C1 | 业务被认定为学科类校外培训撮合 | H | `subject_blacklist` 命中率异常；需求文本中出现应试科目关键词 | 类目白名单 + 科目黑名单双校验；需求创建时做关键词扫描；定期抽样人工复核需求文案；合同与用户协议明示非学科定位 |
 | C2 | 教师资质造假或过期仍在推荐 | H | `teacher.verify_status=APPROVED` 但 `cert_expire_at < now()`；核验记录缺失核验渠道字段 | 官方渠道核验 + 人工复核；到期 30 天提醒、到期即置 `EXPIRED` 并移出推荐池；每日扫描任务与告警 |
-| C3 | 未成年人信息超范围采集或未单独授权 | H | `student_profile.minor_flag=1` 但无 `consent_ref`；导出内容包含未成年人身份字段 | 字段白名单 + 授权前置校验；导出器按 `minor_flag` 屏蔽身份类字段；撤回授权后停止后续使用并留痕 |
+| C3 | 未成年人信息超范围采集或未单独授权 | H | `student_profile.minor_flag=1` 但无 `consent_ref`；导出内容包含未成年人身份字段；契约响应缺 `minorFlag/consentStatus/consentRef`；`blockedFields` 为空但导出含真实姓名 | 字段白名单 + 授权前置校验（缺 `guardianConsent` 直接 422）；导出器按 `minor_flag` 屏蔽身份类字段并回填 `minorMasked/blockedFields`；契约强制返回 `minorFlag/consentStatus/consentRef`；撤回授权后停止后续使用并留痕 |
 | C4 | 背景调查未按要求执行 | M | 入驻通过但无背调记录；背调结论与审核结论不一致 | 背调作为入驻强前置（与资质同级）；保留背调机构回执；年度复检 |
 | C5 | 场地资质不合规（共享教室） | M | 场地缺少消防/经营资质附件；同一场地被标记多用途 | 场地准入清单化；签约前资质审核；场地状态与可用时段绑定 |
+| C6 | 导出越权：跨域读取他域数据或导出他人数据 | H | `export_task` 的 `sections` 出现非本角色可导出域；`catalog`/`demand` 代码出现他域仓储 import；下载链接被非申请人访问 | 导出统一由 ops 编排、各域只读端口按 `subjectNo` 限定返回范围；ArchUnit 禁止跨域 import 与 ops 直连业务库；下载凭证绑定申请人与 24 小时时效，下载行为全量审计 |
 
 ## 二、资金风险
 
@@ -26,6 +27,10 @@
 | F4 | 托管对账差异被忽略继续结算 | H | `reconcile_batch.status=DIFF` 且仍有新 `LESSON_SETTLE` | 差异非零自动暂停当日结算；差异需人工确认后才解除；告警到运营与财务 |
 | F5 | 未消课金额被错误退款 | M | 退款金额 > 未消课金额；待仲裁课次被计入可退 | 退款计算只取 `remainingLessons`；待仲裁单独扣减；退款前置校验订单状态与课次状态 |
 | F6 | 换师/退费被滥用（薅试课与补贴） | M | 同一学生对同一教师多次试课低价；短期内高频换师 | 试课优惠唯一约束；换师次数阈值告警；高频账号进入风控清单 |
+| F7 | 事件回写丢失或延迟，导致订单/课次状态与资金事实不一致 | H | 资金流水已生成但 `order.status` 长期停在 `IN_ESCROW`；`lesson` 停留 `CONFIRMED` 超过 1 个结算周期 | booking 侧消费幂等 + 只向前推进；日对账比对「资金流水数 vs 已置 `SETTLED` 课次数」，不一致即告警并重放事件；事件表保留可回放时间窗 |
+| F8 | 托管回调被伪造或重放，导致虚假入账/退款 | H | `escrow_callback.signature_ok=false` 但 `process_status=APPLIED`；同一 `escrowTxnNo` 出现多条账务流水；回调时间戳与接收时间偏差 > 5 分钟 | mTLS + HMAC 验签、时间戳容差 + nonce 去重；`uk_escrow_txn` 唯一约束；金额与订单/退款单强校验，不一致直接置 `FAILED` 不入账；回调原文留存可追溯 |
+| F9 | 积分被绕过为现金或转让（场外折现、代兑换） | H | `credit_redemption.item_type` 出现白名单外取值；`credit_redemption` 新增金额类列；积分与订单金额、退款金额同表关联；同一设备为多个教师账号兑换 | `item_type` 固定三值 + 服务端枚举校验；表结构 CI 断言无金额列；settlement 对 `credit_*` 引用数为 0；兑换按 `teacher_id + 设备指纹` 风控，异常兑换人工复核 |
+| F10 | 退款失败后退流程静默终止，家长资金长期悬空 | H | `refund_record.status=FAILED` 但 `next_retry_at` 为空；连续失败超过 3 次仍无 `ops_case`；订单长期停在 `REFUNDING`；对账存在退款差额而无人处理 | 失败必写 `fail_code + next_retry_at` 并退避重试；连续 3 次失败置 `manual_required=1` 并生成 `ops_case(type=REFUND_COMPENSATION)` 带 SLA；对账差额自动补单且按 `refund_no` 去重；日报统计「未结退款数 / 超 SLA 工单数」，非零即告警 |
 
 ## 三、安全与隐私风险
 

@@ -1,0 +1,132 @@
+openapi: 3.1.0
+info:
+  title: 点师 · 域内只读导出 API（内部契约）
+  version: 0.1.0
+  description: |
+    各业务上下文向 `ops` 导出编排提供的**本域只读**数据端口。仅内网调用，调用方必须是 ops 导出任务。
+
+    规则：
+    - 每个端口只能返回本域数据，不得跨域拼装（catalog 不返回订单，booking 不返回评价）。
+    - 统一返回 `ExportSlice` 信封；`subjectNo` 必须与请求路径一致。
+    - 涉及未成年人的数据由本域按白名单裁剪，并在 `blockedFields` 中列出被排除字段；`ops` 不再做二次判断。
+    - 审计：每次调用记 `export_task` 与调用方，不返回其他主体的数据。
+security:
+  - internalToken: []
+paths:
+  /internal/export/identity/{subjectNo}/consents:
+    get:
+      summary: 监护授权与 PII 元数据（identity 域）
+      operationId: exportIdentityConsents
+      parameters:
+        - $ref: '#/components/parameters/SubjectNo'
+        - $ref: '#/components/parameters/SubjectType'
+      responses:
+        '200':
+          description: 授权记录切片
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportSlice' }
+  /internal/export/demand/{subjectNo}/profiles:
+    get:
+      summary: 学生档案与需求档案（demand 域）
+      operationId: exportDemandProfiles
+      parameters:
+        - $ref: '#/components/parameters/SubjectNo'
+        - $ref: '#/components/parameters/SubjectType'
+      responses:
+        '200':
+          description: 档案切片
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportSlice' }
+  /internal/export/catalog/{subjectNo}/teacher:
+    get:
+      summary: 教师档案、资质、时段、单价（catalog 域）
+      operationId: exportCatalogTeacher
+      parameters:
+        - $ref: '#/components/parameters/SubjectNo'
+        - $ref: '#/components/parameters/SubjectType'
+      responses:
+        '200':
+          description: 教师资料切片
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportSlice' }
+  /internal/export/booking/{subjectNo}/transactions:
+    get:
+      summary: 订单、课次、消课记录（booking 域，不含资金流水）
+      operationId: exportBookingTransactions
+      parameters:
+        - $ref: '#/components/parameters/SubjectNo'
+        - $ref: '#/components/parameters/SubjectType'
+      responses:
+        '200':
+          description: 成交与履约切片
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportSlice' }
+  /internal/export/reputation/{subjectNo}/feedback:
+    get:
+      summary: 评价与积分快照（reputation 域）
+      operationId: exportReputationFeedback
+      parameters:
+        - $ref: '#/components/parameters/SubjectNo'
+        - $ref: '#/components/parameters/SubjectType'
+      responses:
+        '200':
+          description: 评价与积分切片
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportSlice' }
+components:
+  securitySchemes:
+    internalToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: 服务间令牌；仅 ops 导出任务持有，按调用域授权
+  parameters:
+    SubjectNo:
+      name: subjectNo
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 32
+    SubjectType:
+      name: subjectType
+      in: query
+      required: true
+      schema:
+        type: string
+        enum: [TEACHER, GUARDIAN, STUDENT]
+  schemas:
+    ExportSlice:
+      type: object
+      required: [domain, subjectNo, generatedAt, rowCount, rows]
+      properties:
+        domain:
+          type: string
+          enum: [identity, demand, catalog, booking, reputation]
+        subjectNo:
+          type: string
+        generatedAt:
+          type: string
+          format: date-time
+        rowCount:
+          type: integer
+          minimum: 0
+        minorMasked:
+          type: boolean
+          description: 本切片是否因未成年人保护做过裁剪
+        blockedFields:
+          type: array
+          items:
+            type: string
+          description: 被裁剪的字段名，便于 ops 在导出说明中列示
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+            description: 本域行的扁平结构，字段名与 data-model 对应表一致

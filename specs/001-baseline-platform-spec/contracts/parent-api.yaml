@@ -481,10 +481,30 @@ components:
     DemandCreate:
       type: object
       required:
-        [studentNo, weakSubjects, personalityTags, learningGoal, budgetMin, budgetMax, timeSlots, mode]
+        [studentNo, gradeBand, weakSubjects, personalityTags, learningGoal, budgetMin, budgetMax, timeSlots, mode]
       properties:
         studentNo:
           type: string
+        gradeBand:
+          type: string
+          enum: [PRIMARY, JUNIOR, SENIOR, ADULT]
+          description: 学段。用于判定是否未成年人；不采集出生日期，保持最小化
+        guardianConsent:
+          type: object
+          description: |
+            监护人单独授权。`minorFlag=true` 时必填且 `confirmed` 必须为 `true`，
+            缺失或未确认返回 `422`（`code=MINOR_CONSENT_REQUIRED`）。
+            授权记录写入 `pii_guardian_consent`，`consentRef` 随档案返回。
+          required: [confirmed, policyVersion]
+          properties:
+            confirmed:
+              type: boolean
+            policyVersion:
+              type: string
+              maxLength: 32
+            channel:
+              type: string
+              enum: [APP, WEB, OFFLINE]
         weakSubjects:
           type: array
           minItems: 1
@@ -536,6 +556,25 @@ components:
             createdAt:
               type: string
               format: date-time
+            minorFlag:
+              type: boolean
+              readOnly: true
+              description: 服务端依据 `gradeBand` 判定，客户端不可写
+            consentStatus:
+              type: string
+              readOnly: true
+              enum: [GRANTED, REVOKED, EXPIRED, NOT_REQUIRED]
+              description: 未成年人授权的当前状态；非未成年人固定为 `NOT_REQUIRED`
+            consentRef:
+              type: string
+              readOnly: true
+              description: 授权记录号，未成年人必返；导出与展示时用于追溯
+            maskedFields:
+              type: array
+              readOnly: true
+              items:
+                type: string
+              description: 当前调用方无权查看的字段名列表（未成年人场景下用于前端脱敏提示）
     MatchReason:
       type: object
       required: [featureCode, featureLabel, weightBps, contribution, evidence]
@@ -616,15 +655,35 @@ components:
           items:
             $ref: '#/components/schemas/Candidate'
     InsufficientTeachers:
+      description: 候选不足 3 位时返回（HTTP 409，code=INSUFFICIENT_TEACHERS）
       allOf:
         - $ref: '#/components/schemas/Error'
         - type: object
           properties:
+            insufficientReason:
+              type: string
+              maxLength: 128
+              description: 候选不足的可读原因，如「同时段线下可授课教师仅 1 位」
             relaxable:
               type: array
+              minItems: 1
               items:
-                type: string
-                example: TIME
+                $ref: '#/components/schemas/RelaxableCondition'
+    RelaxableCondition:
+      type: object
+      required: [code, currentValue, suggestedValue, estimatedNewCandidates]
+      properties:
+        code:
+          type: string
+          enum: [DISTANCE, TIME, STYLE, BUDGET, ONLINE]
+        currentValue:
+          type: string
+        suggestedValue:
+          type: string
+        estimatedNewCandidates:
+          type: integer
+          minimum: 0
+          description: 按建议放宽后预计可新增的候选人数
     Explanation:
       type: object
       required: [teacherNo, totalScore, reasons]
@@ -776,6 +835,23 @@ components:
         confirmDeadline:
           type: string
           format: date-time
+        noShowParty:
+          type: string
+          readOnly: true
+          nullable: true
+          enum: [NONE, GUARDIAN, TEACHER, PLATFORM]
+          description: 爽约责任方；NONE 表示正常完成
+        noShowAt:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        refundRatioBps:
+          type: integer
+          readOnly: true
+          nullable: true
+          enum: [0, 5000, 10000]
+          description: 认定的退款比例（基点）；仅爽约或争议场景返回值
     Refund:
       type: object
       properties:
@@ -820,6 +896,16 @@ components:
         expiresAt:
           type: string
           format: date-time
+        minorMasked:
+          type: boolean
+          readOnly: true
+          description: 导出内容是否含未成年人数据屏蔽；为 true 时 `blockedFields` 列出被排除字段
+        blockedFields:
+          type: array
+          readOnly: true
+          items:
+            type: string
+          description: 因未成年人保护被排除的字段（如真实姓名、精确住址、证件号、行程轨迹）
     Error:
       type: object
       required: [code, message]

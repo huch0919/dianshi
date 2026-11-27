@@ -352,6 +352,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExportTask'
+  /v1/teacher/credit/redemptions:
+    get:
+      tags: [credit]
+      summary: 查询可兑换权益与兑换记录
+      operationId: listCreditRedemptions
+      responses:
+        '200':
+          description: 当前积分为依据的可选权益、历史记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditRedemptionList'
+    post:
+      tags: [credit]
+      summary: 兑换权益（仅曝光配额 / 派单优先级 / 费率档位，不可兑换现金或抵扣课时费）
+      operationId: redeemCredit
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreditRedemptionRequest'
+      responses:
+        '201':
+          description: 兑换成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditRedemption'
+        '409':
+          description: 积分不足，或同类权益已生效（`code=CREDIT_INSUFFICIENT` / `CREDIT_ITEM_ACTIVE`）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 权益类型不在白名单（`code=CREDIT_ITEM_NOT_ALLOWED`）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   securitySchemes:
     bearerAuth:
@@ -517,6 +560,19 @@ components:
           enum: [ONLINE, OFFLINE]
         studentNickname:
           type: string
+          description: 学生昵称；未成年人仅返回昵称，不返回真实姓名、学校与精确地址
+        studentMinorFlag:
+          type: boolean
+          readOnly: true
+          description: |
+            学生是否未成年人。为 true 时教师端仅可见上课必需信息，
+            联系方式由平台中转，禁止在订单、课次与评价中留存学生身份信息。
+        maskedFields:
+          type: array
+          readOnly: true
+          items:
+            type: string
+          description: 因未成年人保护对教师端屏蔽的字段名列表
         confirmDeadline:
           type: string
           format: date-time
@@ -524,6 +580,23 @@ components:
           type: string
           format: date-time
           nullable: true
+        noShowParty:
+          type: string
+          readOnly: true
+          nullable: true
+          enum: [NONE, GUARDIAN, TEACHER, PLATFORM]
+          description: 爽约责任方，教师端可见；TEACHER 时该课次不计入履约
+        noShowAt:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        refundRatioBps:
+          type: integer
+          readOnly: true
+          nullable: true
+          enum: [0, 5000, 10000]
+          description: 认定退款比例（基点）；GUARDIAN 责任下的 5000 表示教师获 50% 补偿
     CheckinResult:
       type: object
       properties:
@@ -642,3 +715,68 @@ components:
           type: string
         traceId:
           type: string
+    CreditRedemptionRequest:
+      type: object
+      required: [itemType]
+      properties:
+        itemType:
+          type: string
+          enum: [EXPOSURE_QUOTA, PRIORITY_BOOST, FEE_TIER]
+          description: |
+            仅允许三种权益。本枚举外取值一律拒绝（`CREDIT_ITEM_NOT_ALLOWED`）：
+            不存在提现、现金抵扣、课时费抵扣、账号间转让等类型。
+    CreditRedemption:
+      type: object
+      required: [redemptionNo, itemType, costPoints, status, effectiveFrom]
+      properties:
+        redemptionNo:
+          type: string
+        itemType:
+          type: string
+          enum: [EXPOSURE_QUOTA, PRIORITY_BOOST, FEE_TIER]
+        costPoints:
+          type: integer
+          minimum: 1
+          description: 消耗的信用积分，不涉及任何金额
+        benefitValue:
+          type: string
+          description: 权益参数（配额数 / 优先级等级 / 档位码），无金额含义
+        status:
+          type: string
+          enum: [APPLIED, EXPIRED, REVOKED]
+        effectiveFrom:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: FEE_TIER 无到期时间，按自然月滚动
+        remainingPoints:
+          type: integer
+          minimum: 0
+    CreditRedemptionList:
+      type: object
+      required: [availablePoints, items, history]
+      properties:
+        availablePoints:
+          type: integer
+          minimum: 0
+          description: 当前可用积分（分值 − 已兑换消耗）
+        items:
+          type: array
+          items:
+            type: object
+            required: [itemType, costPoints, description]
+            properties:
+              itemType:
+                type: string
+                enum: [EXPOSURE_QUOTA, PRIORITY_BOOST, FEE_TIER]
+              costPoints:
+                type: integer
+                minimum: 1
+              description:
+                type: string
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreditRedemption'

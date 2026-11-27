@@ -58,7 +58,7 @@ npm run dev          # 默认 5173
 
 ### V1 建档 → 匹配 → 追问理由
 
-1. 家长登录，创建学生档案与需求档案（`POST /v1/demands`）。
+1. 家长登录，创建学生档案与需求档案（`POST /v1/demands`）；学段为 `PRIMARY/JUNIOR` 时必须带 `guardianConsent`。
 2. 发起匹配（`POST /v1/matches`）。
 3. 对首位候选追问（`POST /v1/matches/{matchNo}/teachers/{teacherNo}/explain`）。
 
@@ -67,6 +67,7 @@ npm run dev          # 默认 5173
 - 同一需求重复匹配（供给不变）结果与顺序一致。
 - 追问返回的 `reasons` 与首次展示逐项一致（可对比 `weightBps` 与 `contribution`）。
 - `Σ contribution = totalScore`。
+- 未成年人建档缺 `guardianConsent` 返回 `422 MINOR_CONSENT_REQUIRED`；成功后响应带 `minorFlag=true`、`consentStatus=GRANTED` 与 `consentRef`。
 
 ### V2 教师入驻审核前置
 
@@ -86,14 +87,17 @@ npm run dev          # 默认 5173
 ### V4 下单 → 托管 → 消课确认 → 结算
 
 1. 购买课时包（`POST /v1/orders`），确认 `platformFeeBps ∈ [800,1200]`。
-2. 教师完课（`POST /v1/teacher/lessons/{lessonNo}/finish`）。
-3. 家长确认消课（`POST /v1/orders/{orderNo}/lessons/{lessonNo}/confirm`）。
-4. 查询教师收入（`GET /v1/teacher/earnings`）。
+2. 模拟托管方回调入账：按 [internal-escrow-api.yaml](./contracts/internal-escrow-api.yaml) 调
+   `POST /internal/escrow/deposit-callback`（带 `X-Escrow-Signature`，`eventType=DEPOSIT`、`status=SUCCESS`）。
+3. 教师完课（`POST /v1/teacher/lessons/{lessonNo}/finish`）。
+4. 家长确认消课（`POST /v1/orders/{orderNo}/lessons/{lessonNo}/confirm`）。
+5. 查询教师收入（`GET /v1/teacher/earnings`）。
 
 **通过标准**：
 - `settlement_ledger` 中该 `lesson_no` 仅一条 `LESSON_SETTLE`，金额 = `unit_price − round(unit_price × fee_bps / 10000)`。
 - 重复提交同一确认请求（相同 `Idempotency-Key`）不产生第二条流水。
 - 平台侧可支配课时费余额为 0；日对账 `diff_amount = 0`。
+- `lesson.status` 经 `SettlementCompleted` 事件变为 `SETTLED`；停掉 booking 消费者重跑，状态不变而流水仍生成，恢复消费后补齐。
 
 ### V5 未确认超时转仲裁
 
@@ -106,8 +110,12 @@ npm run dev          # 默认 5173
 
 1. 消课后家长与学生分别评价（`POST /v1/orders/{orderNo}/lessons/{lessonNo}/reviews`）。
 2. 查询教师档案（`GET /v1/teacher/profile`）。
+3. 兑换曝光配额（`POST /v1/teacher/credit/redemptions`，`itemType=EXPOSURE_QUOTA`）。
+4. 用 `itemType=CASH` 再试一次。
 
-**通过标准**：同一课次同一角色重复评价返回 409；积分与档位变化可查；已成交订单价格不变。
+**通过标准**：同一课次同一角色重复评价返回 409；积分与档位变化可查；已成交订单价格不变；
+兑换成功后 `remainingPoints` 减少且 `credit_redemption` 无金额字段；`itemType=CASH` 返回 422 且不扣分；
+同类权益生效期内重复兑换返回 409。
 
 ### V7 换师与退费
 
