@@ -1,0 +1,833 @@
+openapi: 3.1.0
+info:
+  title: 点师 · 家长端 API
+  version: 0.1.0
+  description: |
+    家长端（决策与付费方）契约。所有金额为整数「分」，费率字段为「基点 bps」。
+    所有写操作必须携带 `Idempotency-Key` 头，幂等键语义为「订单号 + 动作」。
+tags:
+  - name: demand
+    description: 建档与档案版本
+  - name: matching
+    description: 可解释匹配与追问
+  - name: trial
+    description: 试课预约与三方评价
+  - name: order
+    description: 课时包下单、消课确认、换师与退款
+  - name: review
+    description: 消课后双评
+  - name: export
+    description: 家长侧数据导出
+security:
+  - bearerAuth: []
+paths:
+  /v1/demands:
+    post:
+      tags: [demand]
+      summary: 为孩子创建需求档案
+      operationId: createDemand
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DemandCreate'
+      responses:
+        '201':
+          description: 创建成功，返回档案版本
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Demand'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/demands/{demandNo}:
+    put:
+      tags: [demand]
+      summary: 修改档案（生成新版本，旧版本保留）
+      operationId: updateDemand
+      parameters:
+        - $ref: '#/components/parameters/DemandNo'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DemandCreate'
+      responses:
+        '200':
+          description: 新版本档案
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Demand'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/matches:
+    post:
+      tags: [matching]
+      summary: 发起匹配，返回 3–5 位候选教师及匹配理由
+      operationId: createMatch
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [demandNo]
+              properties:
+                demandNo:
+                  type: string
+                  example: D202611270001
+                limit:
+                  type: integer
+                  minimum: 3
+                  maximum: 5
+                  default: 5
+      responses:
+        '200':
+          description: 匹配结果（按匹配强度与信用积分排序，不含任何付费因子）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchResponse'
+        '409':
+          description: 当前条件下可推荐教师不足
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InsufficientTeachers'
+  /v1/matches/{matchNo}/teachers/{teacherNo}/explain:
+    post:
+      tags: [matching]
+      summary: 追问“为什么推荐他”
+      operationId: explainRecommendation
+      parameters:
+        - $ref: '#/components/parameters/MatchNo'
+        - $ref: '#/components/parameters/TeacherNo'
+      responses:
+        '200':
+          description: 与首次展示一致的结构化理由
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Explanation'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/trials:
+    post:
+      tags: [trial]
+      summary: 预约一次低价试课（同一师生仅享一次）
+      operationId: bookTrial
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [demandNo, teacherNo, startAt, endAt, mode]
+              properties:
+                demandNo:
+                  type: string
+                teacherNo:
+                  type: string
+                matchNo:
+                  type: string
+                startAt:
+                  type: string
+                  format: date-time
+                endAt:
+                  type: string
+                  format: date-time
+                mode:
+                  $ref: '#/components/schemas/LessonMode'
+      responses:
+        '201':
+          description: 试课已预约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trial'
+        '409':
+          description: 时段冲突或试课优惠已使用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/trials/{trialNo}/reviews:
+    post:
+      tags: [trial]
+      summary: 试课结束后三方评价（家长 / 学生 / 教师各一条）
+      operationId: reviewTrial
+      parameters:
+        - $ref: '#/components/parameters/TrialNo'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewCreate'
+      responses:
+        '201':
+          description: 评价已保存
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+  /v1/trials/{trialNo}/refund:
+    post:
+      tags: [trial]
+      summary: 首课不满意全额退款（无需举证）
+      operationId: refundTrial
+      parameters:
+        - $ref: '#/components/parameters/TrialNo'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: 退款受理，3 个工作日内原路退回
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+  /v1/orders:
+    post:
+      tags: [order]
+      summary: 购买课时包（资金进入第三方托管）
+      operationId: createOrder
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [demandNo, teacherNo, packageLessons]
+              properties:
+                demandNo:
+                  type: string
+                teacherNo:
+                  type: string
+                packageLessons:
+                  type: integer
+                  minimum: 1
+                  maximum: 200
+                expectedUnitPrice:
+                  type: integer
+                  description: 期望单价（分），用于校验明码价格未被篡改
+      responses:
+        '201':
+          description: 订单创建，返回待支付与托管说明
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '409':
+          description: 价格已变化或教师不可接单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/orders/{orderNo}:
+    get:
+      tags: [order]
+      summary: 查看订单、课次与托管余额
+      operationId: getOrder
+      parameters:
+        - $ref: '#/components/parameters/OrderNo'
+      responses:
+        '200':
+          description: 订单详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetail'
+  /v1/orders/{orderNo}/lessons/{lessonNo}/confirm:
+    post:
+      tags: [order]
+      summary: 确认消课（结算唯一触发来源）
+      operationId: confirmLesson
+      parameters:
+        - $ref: '#/components/parameters/OrderNo'
+        - $ref: '#/components/parameters/LessonNo'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: 已受理，按 confirmed 结果异步结算
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lesson'
+        '409':
+          description: 课次状态不允许确认，或已进入待仲裁
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/orders/{orderNo}/lessons/{lessonNo}/reviews:
+    post:
+      tags: [review]
+      summary: 消课后家长与学生分别评价（四维评分）
+      operationId: reviewLesson
+      parameters:
+        - $ref: '#/components/parameters/OrderNo'
+        - $ref: '#/components/parameters/LessonNo'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LessonReviewCreate'
+      responses:
+        '201':
+          description: 评价已保存
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '409':
+          description: 该课次该角色已评价（一单一评）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/orders/{orderNo}/switch-teacher:
+    post:
+      tags: [order]
+      summary: 申请换师（剩余未消课部分可退）
+      operationId: switchTeacher
+      parameters:
+        - $ref: '#/components/parameters/OrderNo'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reasonCode]
+              properties:
+                reasonCode:
+                  type: string
+                  enum: [PACE_SLOW, SCHEDULE_UNSTABLE, STYLE_MISMATCH, EFFECT, OTHER]
+                note:
+                  type: string
+                  maxLength: 500
+                targetTeacherNo:
+                  type: string
+      responses:
+        '202':
+          description: 换师受理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SwitchResult'
+  /v1/orders/{orderNo}/refunds:
+    post:
+      tags: [order]
+      summary: 申请退费（仅未消课部分）
+      operationId: requestRefund
+      parameters:
+        - $ref: '#/components/parameters/OrderNo'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reasonCode]
+              properties:
+                reasonCode:
+                  type: string
+                  enum: [SWITCH_TEACHER, SCHEDULE_CONFLICT, EFFECT, OTHER]
+                note:
+                  type: string
+                  maxLength: 500
+      responses:
+        '202':
+          description: 退款受理，返回可退金额与预计到账时间
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+  /v1/disputes:
+    post:
+      tags: [order]
+      summary: 发起争议（消课异议、爽约、安全）
+      operationId: openDispute
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderNo, reasonCode, statement]
+              properties:
+                orderNo:
+                  type: string
+                lessonNo:
+                  type: string
+                reasonCode:
+                  type: string
+                  enum: [NO_SHOW, EFFECT, SAFETY, BILLING, OTHER]
+                statement:
+                  type: string
+                  maxLength: 2000
+                evidence:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: 已进入仲裁流程
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispute'
+  /v1/export:
+    post:
+      tags: [export]
+      summary: 导出家长侧数据（档案、订单、评价）
+      operationId: exportGuardianData
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: 导出任务已创建，24 小时内可下载
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportTask'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        maxLength: 96
+      description: 幂等键，形如 `orderNo:action[:lessonNo]`
+    DemandNo:
+      name: demandNo
+      in: path
+      required: true
+      schema:
+        type: string
+    MatchNo:
+      name: matchNo
+      in: path
+      required: true
+      schema:
+        type: string
+    TeacherNo:
+      name: teacherNo
+      in: path
+      required: true
+      schema:
+        type: string
+    TrialNo:
+      name: trialNo
+      in: path
+      required: true
+      schema:
+        type: string
+    OrderNo:
+      name: orderNo
+      in: path
+      required: true
+      schema:
+        type: string
+    LessonNo:
+      name: lessonNo
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ValidationFailed:
+      description: 参数校验失败
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    LessonMode:
+      type: string
+      enum: [ONLINE, OFFLINE]
+    DemandCreate:
+      type: object
+      required:
+        [studentNo, weakSubjects, personalityTags, learningGoal, budgetMin, budgetMax, timeSlots, mode]
+      properties:
+        studentNo:
+          type: string
+        weakSubjects:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        personalityTags:
+          type: array
+          items:
+            type: string
+        learningGoal:
+          type: string
+          maxLength: 255
+        budgetMin:
+          type: integer
+          description: 单课时预算下限（分）
+        budgetMax:
+          type: integer
+          description: 单课时预算上限（分）
+        timeSlots:
+          type: array
+          items:
+            type: object
+            properties:
+              dayOfWeek:
+                type: integer
+                minimum: 1
+                maximum: 7
+              startTime:
+                type: string
+                pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+              endTime:
+                type: string
+                pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+        mode:
+          type: string
+          enum: [ONLINE, OFFLINE, EITHER]
+        locationHint:
+          type: string
+          description: 线下地点提示（真实地址不落业务库）
+    Demand:
+      allOf:
+        - $ref: '#/components/schemas/DemandCreate'
+        - type: object
+          properties:
+            demandNo:
+              type: string
+            version:
+              type: integer
+            createdAt:
+              type: string
+              format: date-time
+    MatchReason:
+      type: object
+      required: [featureCode, featureLabel, weightBps, contribution, evidence]
+      properties:
+        featureCode:
+          type: string
+          enum: [SUBJECT, TIME, LOCATION, STYLE, SIMILAR_EFFECT, CREDIT]
+        featureLabel:
+          type: string
+          example: 学科匹配
+        weightBps:
+          type: integer
+          example: 3000
+        contribution:
+          type: integer
+          description: 对总分的贡献（0–10000 标尺）
+        evidence:
+          type: string
+          example: 带过同年级同类学生 12 名，平均 6 次课达成目标
+        coldStart:
+          type: boolean
+          description: 该项因数据不足使用中性分
+    Candidate:
+      type: object
+      required: [teacherNo, displayName, unitPrice, reasons, totalScore]
+      properties:
+        teacherNo:
+          type: string
+        displayName:
+          type: string
+        gradeBand:
+          type: string
+        styleTags:
+          type: array
+          items:
+            type: string
+        unitPrice:
+          type: integer
+          description: 明码单价（分/课时）
+        availableSlots:
+          type: array
+          items:
+            type: object
+            properties:
+              dayOfWeek:
+                type: integer
+              startTime:
+                type: string
+              endTime:
+                type: string
+        distanceMeters:
+          type: integer
+          nullable: true
+        onlineEnabled:
+          type: boolean
+        creditScore:
+          type: integer
+          description: 展示用当前信用分；本次排序实际取用的快照值见 reasons 中 CREDIT 特征
+        totalScore:
+          type: integer
+        reasons:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/MatchReason'
+    MatchResponse:
+      type: object
+      required: [matchNo, weightVersion, candidates]
+      properties:
+        matchNo:
+          type: string
+        weightVersion:
+          type: string
+        candidates:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/Candidate'
+    InsufficientTeachers:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          properties:
+            relaxable:
+              type: array
+              items:
+                type: string
+                example: TIME
+    Explanation:
+      type: object
+      required: [teacherNo, totalScore, reasons]
+      properties:
+        teacherNo:
+          type: string
+        totalScore:
+          type: integer
+        coldStart:
+          type: boolean
+        reasons:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/MatchReason'
+    Trial:
+      type: object
+      properties:
+        trialNo:
+          type: string
+        status:
+          type: string
+          enum: [BOOKED, STARTED, COMPLETED, CANCELED, NO_SHOW_TEACHER, NO_SHOW_GUARDIAN, REFUNDED]
+        price:
+          type: integer
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+    ReviewCreate:
+      type: object
+      required: [reviewerRole, scores]
+      properties:
+        reviewerRole:
+          type: string
+          enum: [GUARDIAN, STUDENT, TEACHER]
+        scores:
+          $ref: '#/components/schemas/FourDimensionScores'
+        content:
+          type: string
+          maxLength: 1000
+        proxyByGuardian:
+          type: boolean
+          description: 学生 <12 岁时由家长代评需置 true
+    LessonReviewCreate:
+      type: object
+      required: [reviewerRole, scores]
+      properties:
+        reviewerRole:
+          type: string
+          enum: [GUARDIAN, STUDENT]
+        scores:
+          $ref: '#/components/schemas/FourDimensionScores'
+        content:
+          type: string
+          maxLength: 1000
+        proxyByGuardian:
+          type: boolean
+    FourDimensionScores:
+      type: object
+      required: [clarity, patience, effectiveness, punctuality]
+      properties:
+        clarity:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: 讲得清楚
+        patience:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: 有耐心
+        effectiveness:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: 效果可感知
+        punctuality:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: 守时与沟通
+    Review:
+      type: object
+      properties:
+        reviewNo:
+          type: string
+        reviewerRole:
+          type: string
+        weightBps:
+          type: integer
+        proxyFlag:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+    Order:
+      type: object
+      properties:
+        orderNo:
+          type: string
+        status:
+          type: string
+          enum: [CREATED, PAID, IN_ESCROW, PARTIALLY_CONSUMED, COMPLETED, REFUNDING, REFUNDED, CLOSED]
+        packageLessons:
+          type: integer
+        unitPrice:
+          type: integer
+        totalAmount:
+          type: integer
+        platformFeeBps:
+          type: integer
+          minimum: 800
+          maximum: 1200
+        escrowTxnNo:
+          type: string
+          nullable: true
+    OrderDetail:
+      allOf:
+        - $ref: '#/components/schemas/Order'
+        - type: object
+          properties:
+            consumedLessons:
+              type: integer
+            remainingLessons:
+              type: integer
+            pendingArbitrationLessons:
+              type: integer
+            lessons:
+              type: array
+              items:
+                $ref: '#/components/schemas/Lesson'
+    Lesson:
+      type: object
+      properties:
+        lessonNo:
+          type: string
+        seqNo:
+          type: integer
+        status:
+          type: string
+          enum:
+            [SCHEDULED, STARTED, FINISHED, PENDING_CONFIRM, CONFIRMED, PENDING_ARBITRATION, SETTLED, CANCELED]
+        scheduledStart:
+          type: string
+          format: date-time
+        confirmDeadline:
+          type: string
+          format: date-time
+    Refund:
+      type: object
+      properties:
+        refundNo:
+          type: string
+        amount:
+          type: integer
+        status:
+          type: string
+          enum: [CREATED, PROCESSING, DONE, FAILED]
+        expectedArrivalDays:
+          type: integer
+          description: 承诺到账工作日数（默认 3）
+    SwitchResult:
+      type: object
+      properties:
+        switchNo:
+          type: string
+        refundableAmount:
+          type: integer
+        pendingArbitrationAmount:
+          type: integer
+    Dispute:
+      type: object
+      properties:
+        disputeNo:
+          type: string
+        status:
+          type: string
+          enum: [OPEN, EVIDENCE, DECIDING, DECIDED, CLOSED]
+        decideDeadline:
+          type: string
+          format: date-time
+    ExportTask:
+      type: object
+      properties:
+        taskNo:
+          type: string
+        status:
+          type: string
+          enum: [CREATED, RUNNING, DONE, FAILED]
+        expiresAt:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: ORDER_STATE_INVALID
+        message:
+          type: string
+        traceId:
+          type: string
