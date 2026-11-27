@@ -1,50 +1,149 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+Sync Impact Report
+- Version change: 1.0.0 → 2.0.0
+- Bump rationale: MAJOR —— 原则集合整体重定义（通用工程基线 5 条 → 平台治理 8 条），
+  原有原则 I-V 全部被替换，属不兼容的治理重写。
+- Modified principles: 替换全部（I. 简洁优先 … V. 小步变更 → I. 平台定位边界 … VIII. 合规边界）
+- Added sections: 资金与托管架构约束、推荐与排序数据契约、开发流程与合规门禁（改写）
+- Removed sections: 无（技术栈与运行约束保留并补充）
+- Deferred TODOs: 无
+-->
+
+# 点师 Constitution
+
+> 点师是师生直连撮合平台。本宪法定义平台的产品边界、资金红线与数据规则；
+> 后续所有 spec、plan、tasks 与代码都必须能通过本宪法审查。
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. 平台定位边界（只做撮合，不做培训）
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+**原则陈述**：平台不是培训机构。平台不得雇佣教师、不得排课、不得承诺提分或录取结果；
+平台的交付物仅为撮合能力、履约过程管理与信用基础设施三项。
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+**为什么**：一旦平台介入雇佣、排课或效果承诺，即从信息中介变为培训服务提供方，
+直接触发办学许可与学科类培训监管义务，并使平台对教学结果承担责任。
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+**判定方式（可检验）**：
+- 路由/接口清单中不得存在雇佣、排课、提分承诺类端点（如 `/schedule`、`/employ`、`/guarantee`、`/score-commit`）。
+- 产品文案与接口返回文本对「提分 / 保过 / 保录 / 包上」等承诺词表零命中（CI 词表扫描）。
+- 教师与平台之间不得存在劳动合同、社保、工资类数据模型或字段。
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### II. 资金红线（第三方托管 + 按消课结算）
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+**原则陈述**：家长支付的课时费必须全额进入第三方托管账户，按消课确认逐次结算给教师；
+平台任何模块不得直接持有、沉淀或挪用课时费。平台收入仅为撮合服务费，费率区间 8%–12%，
+且不得在教师课时单价上另行抽成。
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+**为什么**：平台直接经手学费即构成资金池，产生挪用与跑路风险；只有托管 + 按消课结算
+才能让资金流向与真实履约对齐，并把平台收入限定为可解释的服务对价。
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+**判定方式（可检验）**：
+- 支付流水表中平台自有收款账户不得出现课时费入账；每笔课时费必须关联非空 `escrow_txn_id`（托管方回执）。
+- 结算记录强制满足：`platform_fee_rate` 落在 [0.08, 0.12] 且 `teacher_net = unit_price × hours − platform_fee`，
+  不存在对教师课时的二次扣减字段或二次扣款流水（数据库 CHECK 约束 + 结算单测）。
+- 结算只能由「消课完成」事件触发；未消课订单不得产生教师入账（状态机断言 + 幂等重放测试）。
+- 财务对账作业每日核对「托管入账 = 已消课结算 + 退款 + 托管余额」，差异非零即阻断发布。
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+### III. 排序不可售卖（曝光只由匹配与信用决定）
+
+**原则陈述**：教师曝光与排序只由匹配强度与信用积分决定；禁止付费加权、竞价排名、人工置顶与白名单干预。
+
+**为什么**：可售卖的排序会把平台收入与「谁付钱」绑定，使推荐偏离学生真实需求，
+并让信用体系失效——这是撮合平台最核心的信任资产。
+
+**判定方式（可检验）**：
+- 排序输入结构中不得存在 `bid`、`boost`、`ad_weight`、`paid_rank`、`manual_pin` 等字段（schema/接口契约校验）。
+- 排序函数为纯函数：同一输入必得同一输出，且单测断言输出仅依赖匹配分与信用分两个来源。
+- 排序/推荐代码中不得读取计费、投放、合同金额类表（依赖扫描 + 代码评审清单）。
+- 任何人工干预必须留下带理由的审计记录，且不得改变默认排序结果（审计表校验）。
+
+### IV. 可解释推荐（无结构化理由即不得上线）
+
+**原则陈述**：每一次推荐必须输出「为什么是他」的结构化理由，包含命中特征、特征权重与贡献值；
+禁止以不可解释的黑箱分数作为唯一排序依据。
+
+**为什么**：推荐决定学生的选择与教师的收入分配，不可解释就不可申诉、不可纠错，
+也无法证明排序未被售卖（与原则 III 互为验证）。
+
+**判定方式（可检验）**：
+- 推荐响应 schema 强制包含 `match_reasons[]`，每项含 `feature`、`weight`、`contribution`；
+  缺失该字段的响应视为契约违规（schema 校验失败）。
+- 单测断言 `Σ contribution` 与最终排序分一致（误差在既定容差内），确保理由是真实归因而非事后拼装。
+- 推荐结果可复现：同输入同版本模型输出一致（回归快照测试）。
+
+### V. 评价真实性（一单一评，权重可衰减）
+
+**原则陈述**：评价只能由已完成消课的真实订单产生，一单一评；同一设备、同一关系链、
+无履约记录的评价必须可识别并衰减其权重。
+
+**为什么**：刷评是撮合平台最常见的作弊方式，直接污染信用积分与排序结果；
+把评价锚定到履约订单，才能让信用分具备可交易的价值。
+
+**判定方式（可检验）**：
+- `reviews.order_id` 非空且外键指向状态为「已消课」的订单；`UNIQUE(order_id)` 保证一单一评（数据库约束 + 违规插入测试）。
+- 评价权重由可复算规则产生（设备指纹重合度、社交关系链、双方履约历史），单测覆盖权重衰减分支。
+- 无履约记录或设备/关系链命中的评价必须体现在 `review_weight < 1`（或为 0）并可追溯原因码。
+
+### VI. 积分不可变现（只换权益，不换钱）
+
+**原则陈述**：信用积分只能兑换曝光配额、派单优先级、阶梯费率三类权益；
+绝不可兑换现金、抵扣课时费或转让给他人。
+
+**为什么**：积分一旦可变现，就形成平台内的准货币与二级市场，既带来资金与合规风险，
+也会让教师为刷分而非教学质量投入。
+
+**判定方式（可检验）**：
+- 积分台账 `redemption_type` 枚举仅允许 `exposure_quota`、`priority`、`lower_fee` 三值，其余取值写入即失败（枚举 + CHECK 约束）。
+- 积分相关接口参数走白名单校验；不存在 `cash`、`withdraw`、`transfer`、`offset_tuition` 类端点或字段（接口扫描）。
+- 积分余额不得参与支付、退款、结算任一金额计算（结算链路代码评审 + 依赖检查）。
+
+### VII. 教师数据主权（全量导出，离平台可带走）
+
+**原则陈述**：教师的资质、评价、成交与积分记录必须支持全量导出，格式可读、可迁移，
+教师离开平台后可完整带走。
+
+**为什么**：教师的数据是其职业资产。可携带性既是对教师的公平约束，也倒逼平台以服务质量而非数据锁定留住教师。
+
+**判定方式（可检验）**：
+- 存在自助导出接口，返回内容覆盖资质、评价、成交记录、积分台账四类数据，字段完整（E2E 断言字段清单）。
+- 导出在约定时限内完成且不依赖人工审批；导出内容包含机器可读格式（JSON/CSV）。
+- 导出结果与平台内记录逐条一致（对账测试），不得只导出摘要或统计值。
+
+### VIII. 合规边界（K12 红线、资质前置、未成年人保护）
+
+**原则陈述**：平台不承载 K12 学科类校外培训撮合；教师资质与背景核验是入驻强前置条件；
+未成年人信息遵循最小化采集并需单独授权。
+
+**为什么**：K12 学科类培训受专门监管，越界即违法经营；资质与背景核验缺失会直接把风险转嫁给家庭；
+未成年人信息属敏感个人信息，处理须有独立合法性基础。
+
+**判定方式（可检验）**：
+- 类目/科目配置存在 K12 学科类黑名单，命中即拒绝创建需求或订单（配置校验 + 用例测试）。
+- 教师状态机强制 `verification_passed = true` 才可进入可推荐/可接单状态，字段 NOT NULL 且不可绕过（状态机单测）。
+- 未成年人相关字段走白名单，超出白名单的字段不得入库；单独授权记录（同意时间、范围、撤回）必须存在，缺失则请求被拒。
+- 审计日志保留资质核验与授权变更记录，可回溯到操作人。
+
+## 技术架构与运行约束
+
+资金链路与履约状态必须分离部署与分权访问：托管结算相关服务不得与业务前台共用写权限。
+所有涉及金额、费率、积分的计算必须服务端权威，客户端传值仅作参考。
+关键实体（订单、结算、评价、积分台账、授权记录）须不可篡改留痕，禁止物理删除，只能追加纠错记录。
+运行时以本机环境为准：Python 3.12、PowerShell 5、Node 22、Git、uv；优先标准库与已安装工具。
+
+## 开发流程与合规门禁
+
+每个 `spec.md` 必须列出所涉原则编号及对应通过证据；未映射原则的规格不得进入 `plan`。
+每个 `plan.md` 必须说明资金、排序、推荐、评价、积分、合规六类风险点的处理方式。
+进入 `tasks` 前须完成原则合规自检；`implement` 完成后须提供可执行的验证证据（测试、对账结果或审计记录）。
+评审重点：是否触碰资金红线、排序是否引入付费因子、推荐是否可解释、评价是否锚定履约、积分是否可兑换现金。
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+本宪法优先于点师项目的其他开发实践、口头约定与历史习惯；冲突时以本宪法为准。
+修订须说明动机、影响范围与迁移方案；涉及资金、排序、评价、合规条款的修订需明确上线时间与兼容策略。
+版本策略遵循语义化版本：MAJOR 为删除或重新定义原则，MINOR 为新增原则或实质性扩展，PATCH 为措辞澄清。
+所有 spec、plan、tasks、代码评审与发版检查均需核对本宪法；因业务需要偏离原则时，必须形成书面例外记录并注明失效条件。
+本宪法由产品与工程共同维护，任何成员可提出修订，最终以纳入版本库的文本为准。
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 2.0.0 | **Ratified**: 2026-11-27 | **Last Amended**: 2026-11-27
