@@ -1,0 +1,23 @@
+{
+  "name": "dianshi-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "gen:api": "openapi-typescript ../specs/001-baseline-platform-spec/contracts/parent-api.yaml -o src/shared/api/generated/parent.ts && openapi-typescript ../specs/001-baseline-platform-spec/contracts/teacher-api.yaml -o src/shared/api/generated/teacher.ts"
+  },
+  "dependencies": {
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.1",
+    "openapi-typescript": "^7.4.4",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5",
+    "vue-tsc": "^2.2.0"
+  }
+}

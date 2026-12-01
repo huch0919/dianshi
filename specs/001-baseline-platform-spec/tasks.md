@@ -13,55 +13,55 @@
 
 ### 契约（前置）
 
-- [ ] T001 [M0] 建立 OpenAPI 契约校验脚手架，把两份契约纳入自动化校验 — `backend/platform-api/src/test/java/com/dianshi/api/contract/ContractSchemaTest.java`、`scripts/contract-check.ps1`
+- [X] T001 [M0] 建立 OpenAPI 契约校验脚手架，把两份契约纳入自动化校验 — `backend/platform-api/src/test/java/com/dianshi/api/contract/ContractSchemaTest.java`、`scripts/contract-check.ps1`
   - 依赖：无 ｜ 并行：[P]
   - 验收：`powershell scripts/contract-check.ps1` 对 `contracts/*.yaml` 解析成功并对未声明字段返回非零退出码
   - 关联：plan D11、FR-007、FR-036
 
-- [ ] T002 [M0] 实现统一错误码、响应包装与全局异常处理（含 traceId 透出） — `backend/platform-common/src/main/java/com/dianshi/common/error/ErrorCode.java`、`ApiResult.java`、`GlobalExceptionHandler.java`
+- [X] T002 [M0] 实现统一错误码、响应包装与全局异常处理（含 traceId 透出） — `backend/platform-common/src/main/java/com/dianshi/common/error/ErrorCode.java`、`ApiResult.java`、`GlobalExceptionHandler.java`
   - 依赖：无 ｜ 并行：[P]
   - 验收：`mvn -pl platform-common test -Dtest=ErrorCodeTest` 通过；任一异常响应体含 `code/message/traceId` 三字段
   - 关联：FR-001、契约 `Error`
 
 ### 状态机（前置）
 
-- [ ] T003 [M0] 实现状态迁移白名单守卫：只允许显式声明的迁移，非法迁移抛领域异常 — `backend/platform-common/src/main/java/com/dianshi/common/statemachine/TransitionGuard.java`
+- [X] T003 [M0] 实现状态迁移白名单守卫：只允许显式声明的迁移，非法迁移抛领域异常 — `backend/platform-common/src/main/java/com/dianshi/common/statemachine/TransitionGuard.java`
   - 依赖：T002 ｜ 并行：
   - 验收：`mvn -pl platform-common test -Dtest=TransitionGuardTest` 覆盖「允许迁移 / 非法迁移 / 终态不可逆」三类用例全绿
   - 关联：plan D5、FR-020~FR-023
 
 ### 幂等键（前置）
 
-- [ ] T004 [M0] 实现幂等组件：`idempotency_record` 唯一约束 + Redis SETNX 前置去重 + 请求摘要比对 — `backend/platform-common/src/main/java/com/dianshi/common/idempotency/IdempotentAspect.java`、`backend/platform-bootstrap/src/main/resources/db/domain/V1__idempotency.sql`
+- [X] T004 [M0] 实现幂等组件：`idempotency_record` 唯一约束 + Redis SETNX 前置去重 + 请求摘要比对 — `backend/platform-common/src/main/java/com/dianshi/common/idempotency/IdempotentAspect.java`、`backend/platform-bootstrap/src/main/resources/db/domain/V1__idempotency.sql`
   - 依赖：T002、T007 ｜ 并行：
   - 验收：同一 `Idempotency-Key` 重复提交只落一行记录并返回首次结果；同键不同请求体返回 `409 IDEM_CONFLICT`（见 `data-model.md` 的 `idempotency_record.uk_idem`）
   - 关联：plan D4、FR-023、FR-041
 
 ### 审计（前置）
 
-- [ ] T005 [M0] 建立审计日志：AOP 采集操作人与前后值，`audit_log` 只追加不可改 — `backend/platform-common/src/main/java/com/dianshi/common/audit/AuditAspect.java`、`backend/platform-bootstrap/src/main/resources/db/domain/V2__audit_log.sql`
+- [X] T005 [M0] 建立审计日志：AOP 采集操作人与前后值，`audit_log` 只追加不可改 — `backend/platform-common/src/main/java/com/dianshi/common/audit/AuditAspect.java`、`backend/platform-bootstrap/src/main/resources/db/domain/V2__audit_log.sql`
   - 依赖：T002、T007 ｜ 并行：
   - 验收：调用任一被 `@Audited` 标注的用例后，`select count(*) from audit_log` 增 1 且 `before/after` 可解析为 JSON；`update audit_log` 被数据库账号拒绝
   - 关联：宪法「关键实体不可篡改留痕」、FR-040
 
 ### 骨架与基础设施
 
-- [ ] T006 [M0] 搭建 Maven 多模块骨架（10 个模块）并配置 ArchUnit 依赖方向断言 — `backend/pom.xml`、`backend/*/pom.xml`、`backend/platform-common/src/test/java/com/dianshi/arch/ModuleBoundaryTest.java`
+- [X] T006 [M0] 搭建 Maven 多模块骨架（10 个模块）并配置 ArchUnit 依赖方向断言 — `backend/pom.xml`、`backend/*/pom.xml`、`backend/platform-common/src/test/java/com/dianshi/arch/ModuleBoundaryTest.java`
   - 依赖：T001、T003 ｜ 并行：
   - 验收：`mvn -q clean verify` 成功；四条断言分别注入违规代码后必失败：`matching` import `settlement`、`settlement` import 任意业务模块仓储、业务模块直连 `ds_settlement` 数据源、`catalog`/`demand`/`reputation` import 他域仓储或 `ops` 直连业务库
   - 关联：plan「模块边界与依赖方向」、D2、D15、D16
 
-- [ ] T007 [M0] 装配三数据源与 Flyway 基线（`ds_domain` / `ds_settlement` / `ds_pii`），账号按库授权 — `backend/platform-bootstrap/src/main/java/com/dianshi/bootstrap/DataSourceConfig.java`、`backend/deploy/mysql/init/01-databases.sql`
+- [X] T007 [M0] 装配三数据源与 Flyway 基线（`ds_domain` / `ds_settlement` / `ds_pii`），账号按库授权 — `backend/platform-bootstrap/src/main/java/com/dianshi/bootstrap/DataSourceConfig.java`、`backend/deploy/mysql/init/01-databases.sql`
   - 依赖：T006 ｜ 并行：
   - 验收：`docker compose up -d mysql` 后 `flyway_schema_history` 三库各有基线记录；用 `ds_domain` 账号查 `ds_settlement.settlement_ledger` 返回权限错误
   - 关联：plan D2、D10
 
-- [ ] T008 [M0] 实现金额与时间工具：`Money`（分）、`Bps`（基点）、UTC 时间与「自然月」区间计算 — `backend/platform-common/src/main/java/com/dianshi/common/money/Money.java`、`Bps.java`、`common/time/Periods.java`
+- [X] T008 [M0] 实现金额与时间工具：`Money`（分）、`Bps`（基点）、UTC 时间与「自然月」区间计算 — `backend/platform-common/src/main/java/com/dianshi/common/money/Money.java`、`Bps.java`、`common/time/Periods.java`
   - 依赖：无 ｜ 并行：[P]
   - 验收：`mvn -pl platform-common test -Dtest='MoneyTest,BpsTest,PeriodsTest'` 通过；`Bps` 拒绝 800 以下与 1200 以上取值
   - 关联：宪法 II、FR-021、plan D12
 
-- [ ] T009 [M0] 实现本地消息表与 RocketMQ 封装（`lesson-confirmed`、`settlement`、`notify` 三主题、重试与死信） — `backend/platform-common/src/main/java/com/dianshi/common/mq/OutboxPublisher.java`、`backend/platform-bootstrap/src/main/resources/db/domain/V3__outbox.sql`
+- [X] T009 [M0] 实现本地消息表与 RocketMQ 封装（`lesson-confirmed`、`settlement`、`notify` 三主题、重试与死信） — `backend/platform-common/src/main/java/com/dianshi/common/mq/OutboxPublisher.java`、`backend/platform-bootstrap/src/main/resources/db/domain/V3__outbox.sql`
   - 依赖：T007 ｜ 并行：
   - 验收：手动置 MQ 不可用后消息落 `outbox_message(PENDING)`，恢复后自动补发至 `SENT`；`retry_count` 递增可见
   - 关联：plan D3、FR-020
@@ -71,7 +71,7 @@
   - 验收：`docker compose up -d` 后 5 个容器 `healthy`；`curl localhost:9200` 返回集群信息
   - 关联：quickstart §2
 
-- [ ] T011 [M0] 搭建 Vue 3 + TypeScript 前端骨架，接入 OpenAPI 类型生成与角色路由 — `frontend/package.json`、`frontend/src/app/router.ts`、`frontend/src/shared/api/generated/`
+- [X] T011 [M0] 搭建 Vue 3 + TypeScript 前端骨架，接入 OpenAPI 类型生成与角色路由 — `frontend/package.json`、`frontend/src/app/router.ts`、`frontend/src/shared/api/generated/`
   - 依赖：T001 ｜ 并行：[P]
   - 验收：`npm run gen:api` 生成双端类型无报错；`npm run dev` 打开 `/parent` 与 `/teacher` 均渲染骨架页
   - 关联：plan D13、FR-001

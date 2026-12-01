@@ -1,0 +1,2 @@
+-- M0 基线占位：settlement 库表结构在 M3/M4 迁移中按 data-model 增补。
+-- 该空迁移用于建立 flyway_schema_history 基线记录。

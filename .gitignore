@@ -21,11 +21,18 @@ venv/
 .mypy_cache/
 .ruff_cache/
 
+# ---------- Java / Maven ----------
+target/
+*.class
+.mvn/wrapper/maven-wrapper.jar
+.flattened-pom.xml
+
 # ---------- Node ----------
 node_modules/
 npm-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+coverage/
 
 # ---------- 环境变量与密钥 ----------
 .env

@@ -1,0 +1,43 @@
+package com.dianshi.common.error;
+
+/**
+ * 平台统一错误码。code 为业务码，httpStatus 为对外 HTTP 状态。
+ */
+public enum ErrorCode {
+
+    OK(0, 200, "OK"),
+    BAD_REQUEST(40000, 400, "请求参数不合法"),
+    UNAUTHORIZED(40100, 401, "未认证或登录已过期"),
+    FORBIDDEN(40300, 403, "无权访问该资源"),
+    NOT_FOUND(40400, 404, "资源不存在"),
+    CONFLICT(40900, 409, "资源状态冲突"),
+    IDEM_CONFLICT(40901, 409, "幂等键与首次请求参数不一致"),
+    IDEM_IN_PROGRESS(40902, 409, "相同幂等键的请求正在处理中"),
+    IDEM_RESULT_UNAVAILABLE(40903, 409, "首次结果已过期，无法重放"),
+    ILLEGAL_STATE_TRANSITION(40904, 409, "非法的状态迁移"),
+    MINOR_CONSENT_REQUIRED(42200, 422, "缺少监护人同意"),
+    INSUFFICIENT_TEACHERS(42201, 422, "可用教师不足"),
+    INTERNAL_ERROR(50000, 500, "服务内部错误");
+
+    private final int code;
+    private final int httpStatus;
+    private final String defaultMessage;
+
+    ErrorCode(int code, int httpStatus, String defaultMessage) {
+        this.code = code;
+        this.httpStatus = httpStatus;
+        this.defaultMessage = defaultMessage;
+    }
+
+    public int code() {
+        return code;
+    }
+
+    public int httpStatus() {
+        return httpStatus;
+    }
+
+    public String defaultMessage() {
+        return defaultMessage;
+    }
+}

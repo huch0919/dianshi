@@ -1,0 +1,54 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: dianshi-platform
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration
+  datasource:
+    domain:
+      jdbc-url: jdbc:mysql://${DS_HOST:localhost}:3306/ds_domain?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+      username: app_domain
+      password: ${DS_DOMAIN_PASSWORD:app_domain_dev}
+      maximum-pool-size: 10
+      minimum-idle: 2
+    settlement:
+      jdbc-url: jdbc:mysql://${DS_HOST:localhost}:3306/ds_settlement?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+      username: app_settlement
+      password: ${DS_SETTLEMENT_PASSWORD:app_settlement_dev}
+      maximum-pool-size: 5
+      minimum-idle: 1
+    pii:
+      jdbc-url: jdbc:mysql://${DS_HOST:localhost}:3306/ds_pii?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+      username: app_pii
+      password: ${DS_PII_PASSWORD:app_pii_dev}
+      maximum-pool-size: 5
+      minimum-idle: 1
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: 6379
+      timeout: 3s
+  jackson:
+    default-property-inclusion: non_null
+
+dianshi:
+  idempotency:
+    lock-ttl-seconds: 60
+    result-ttl-hours: 24
+  outbox:
+    max-attempts: 10
+    relay-interval-ms: 5000
+    scheduler-enabled: true
+  mq:
+    enabled: ${MQ_ENABLED:false}
+    nameserver: ${MQ_NAMESERVER:localhost:9876}
+    producer-group: dianshi-producer
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
