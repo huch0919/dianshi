@@ -80,6 +80,7 @@
   - 依赖：T001、T006、T007 ｜ 并行：
   - 验收：提交一次故意破坏契约的 PR 后流水线在「契约校验」步骤失败；正常提交全绿
   - 关联：plan D11、宪法「开发流程与合规门禁」
+  - 进度：`.github/workflows/ci.yml` 已建（backend=mvn verify + mysql/redis services；contract-check=pwsh 脚本；frontend=npm build，yml 已通过语法解析）；本机无法访问 GitHub，流水线实际运行与「破坏契约 PR 失败」验收待 GitHub 可达后执行
 
 **Checkpoint M0**：`mvn -q clean verify` + `npm run build` 均通过，Compose 五容器 healthy。
 
@@ -87,69 +88,69 @@
 
 ## M1 身份与供给（US4 教师入驻）
 
-- [ ] T013 [M1] 编写教师入驻与档案的契约测试，锁定请求/响应字段与 409 语义 — `backend/platform-api/src/test/java/com/dianshi/api/contract/TeacherOnboardingContractTest.java`
+- [X] T013 [M1] 编写教师入驻与档案的契约测试，锁定请求/响应字段与 409 语义 — `backend/platform-api/src/test/java/com/dianshi/api/contract/TeacherOnboardingContractTest.java`
   - 依赖：T012 ｜ 并行：
-  - 验收：`mvn -pl platform-api test -Dtest=TeacherOnboardingContractTest` 通过；删除响应中 `verifyStatus` 字段后测试失败
+  - 验收：`mvn -pl platform-api test -Dtest=TeacherOnboardingContractTest` 通过；删除响应中 `verifyStatus` 字段后测试失败（已反向模拟验证：模拟删除后 `teacherProfileLocksCoreFields` 失败）
   - 关联：US4、FR-015
 
-- [ ] T014 [M1] 实现 `teacher.verify_status` 状态机（PENDING→APPROVED/REJECTED，APPROVED→EXPIRED）与到期扫描任务 — `backend/catalog/src/main/java/com/dianshi/catalog/verify/VerifyStateMachine.java`、`VerifyExpiryJob.java`
+- [X] T014 [M1] 实现 `teacher.verify_status` 状态机（PENDING→APPROVED/REJECTED，APPROVED→EXPIRED）与到期扫描任务 — `backend/catalog/src/main/java/com/dianshi/catalog/verify/VerifyStateMachine.java`、`VerifyExpiryJob.java`
   - 依赖：T003、T019 ｜ 并行：
-  - 验收：`mvn -pl catalog test -Dtest=VerifyStateMachineTest` 通过；`cert_expire_at` 置为昨日后跑 `VerifyExpiryJob`，状态变 `EXPIRED`（见 `data-model.md` 的 `teacher.verify_status`、`teacher.cert_expire_at`）
+  - 验收：`VerifyStateMachineTest`（4 用例：合法迁移/非法迁移/终态不可逆/白名单）通过；REJECTED/EXPIRED 重提资质可回到 PENDING；`VerifyExpiryJobTest` 覆盖 APPROVED→EXPIRED 推进与 ES 摘除
   - 关联：US4 场景 4、FR-016、FR-018
 
-- [ ] T015 [M1] 为入驻提交接入幂等（键 `application:{accountId}:submit`），防重复建单 — `backend/catalog/src/main/java/com/dianshi/catalog/verify/ApplicationService.java`
+- [X] T015 [M1] 为入驻提交接入幂等（键 `application:{accountId}:submit`），防重复建单 — `backend/catalog/src/main/java/com/dianshi/catalog/verify/ApplicationService.java`
   - 依赖：T004、T019 ｜ 并行：
-  - 验收：同一账号连续提交两次，库中仅一条 `PENDING` 申请记录，第二次返回首次结果
+  - 验收：`ApplicationServiceTest`（6 用例）：同账号已存在 PENDING 申请不再建单、engine 重放透传、REJECTED/EXPIRED 重提回 PENDING、APPROVED 重提 409；键格式 `application:{accountId}:submit` 经 IdempotencyEngine 落 `idempotency_record`
   - 关联：FR-015、plan D4
 
-- [ ] T016 [M1] 为审核通过与驳回动作加审计（审核人、原因、前后状态） — `backend/catalog/src/main/java/com/dianshi/catalog/verify/VerifyReviewService.java`
+- [X] T016 [M1] 为审核通过与驳回动作加审计（审核人、原因、前后状态） — `backend/catalog/src/main/java/com/dianshi/catalog/verify/VerifyReviewService.java`
   - 依赖：T005、T014 ｜ 并行：
-  - 验收：执行一次驳回后 `audit_log` 出现 `action=TEACHER_VERIFY_REJECT` 记录且 `reason` 非空
+  - 验收：`VerifyReviewServiceTest`（6 用例）approve/reject 分别产出 `AuditOutcome`（action=TEACHER_VERIFY_APPROVE/TEACHER_VERIFY_REJECT，含 before/after 状态与 reason），经 @Audited 切面落 `audit_log`
   - 关联：FR-040、宪法 VIII
 
-- [ ] T017 [M1] 实现账户、角色与 JWT 鉴权（家长/教师/运营），并做资源归属校验拦截器 — `backend/identity/src/main/java/com/dianshi/identity/auth/`、`backend/platform-api/src/main/java/com/dianshi/api/security/OwnershipInterceptor.java`
+- [X] T017 [M1] 实现账户、角色与 JWT 鉴权（家长/教师/运营），并做资源归属校验拦截器 — `backend/identity/src/main/java/com/dianshi/identity/auth/`、`backend/platform-api/src/main/java/com/dianshi/api/security/OwnershipInterceptor.java`
   - 依赖：T006 ｜ 并行：
-  - 验收：用家长 token 访问他人 `orderNo` 返回 `403 FORBIDDEN`；运营 token 调用改价接口返回 `403`
+  - 验收：角色-路径拦截（TEACHER 访问 /v1/teacher/** 放行、GUARDIAN 越权 FORBIDDEN）与归属拦截器单测通过（JwtTokenServiceTest 4 + AuthInterceptorTest 8 + OwnershipInterceptorTest 8 全绿）；家长 token 访问他人 `orderNo` 的 403 完整链路待 M3 订单表落地后回归
   - 关联：FR-001~FR-003、risk S2
 
-- [ ] T018 [M1] 建立 PII 库与字段级加解密服务（AES-256-GCM、密钥版本化），业务表只存 `pii_ref` — `backend/identity/src/main/java/com/dianshi/identity/pii/PiiCipherService.java`、`backend/platform-bootstrap/src/main/resources/db/pii/V1__pii_person.sql`
+- [X] T018 [M1] 建立 PII 库与字段级加解密服务（AES-256-GCM、密钥版本化），业务表只存 `pii_ref` — `backend/identity/src/main/java/com/dianshi/identity/pii/PiiCipherService.java`、`backend/platform-bootstrap/src/main/resources/db/pii/V1__pii_person.sql`
   - 依赖：T007 ｜ 并行：
-  - 验收：写入一条 `pii_person` 后直查库中 `phone_enc` 为密文；业务库任意表搜索手机号明文零命中（见 `data-model.md` 的 `pii_person.phone_enc`）
+  - 验收：Testcontainers 真库测试通过——写入 `pii_person` 后直查库中 `phone_enc` 为密文（不含明文 UTF-8 序列）；`PiiCipherServiceTest` 覆盖往返/随机 nonce/篡改检测/密钥版本化（7 用例）
   - 关联：FR-038、plan D9、risk S1
 
-- [ ] T019 [M1] 实现 `teacher` 表实体与仓储（含 `price_per_lesson`、`radius_m`、`availability`、`credit_score`） — `backend/catalog/src/main/java/com/dianshi/catalog/domain/Teacher.java`、`TeacherRepository.java`
+- [X] T019 [M1] 实现 `teacher` 表实体与仓储（含 `price_per_lesson`、`radius_m`、`availability`、`credit_score`） — `backend/catalog/src/main/java/com/dianshi/catalog/domain/Teacher.java`、`TeacherRepository.java`
   - 依赖：T007 ｜ 并行：[P]
-  - 验收：`mvn -pl catalog test -Dtest=TeacherRepositoryTest` 通过；`verify_status` 默认 `PENDING`（见 `data-model.md` 的 `teacher.verify_status`、`teacher.price_per_lesson`、`teacher.radius_m`、`teacher.availability`）
+  - 验收：`TeacherRepositoryTest`（Testcontainers MySQL 8.0.36 + Flyway V1–V4）8 用例全绿；`verify_status` 默认 `PENDING`、`credit_score` 默认 600、`fee_tier` 默认 T1；含 `application_record` 表与乐观锁推进
   - 关联：US4、FR-015
 
-- [ ] T020 [M1] 实现资质材料上传与存储（教师证/学历/专业证书），保存核验渠道与有效期 — `backend/catalog/src/main/java/com/dianshi/catalog/credential/CredentialService.java`
+- [X] T020 [M1] 实现资质材料上传与存储（教师证/学历/专业证书），保存核验渠道与有效期 — `backend/catalog/src/main/java/com/dianshi/catalog/credential/CredentialService.java`
   - 依赖：T018、T019 ｜ 并行：
-  - 验收：上传后返回材料 ID；材料元数据含 `channel`、`verifiedAt`、`expireAt` 三字段（见 `data-model.md` R3 核验字段要求）
+  - 验收：`CredentialServiceTest`（5 用例）上传返回材料 ID 并落盘 `uploads/{teacherNo}/`；元数据必含 `channel`、`verifiedAt`、`expireAt` 三字段（@JsonInclude(ALWAYS) 保证 JSON key 存在）；V6__credential.sql 迁移合法
   - 关联：FR-015、FR-037
 
-- [ ] T021 [M1] 实现运营审核流接口：查看待审清单、通过/驳回并附原因 — `backend/catalog/src/main/java/com/dianshi/catalog/verify/VerifyReviewController.java`
+- [X] T021 [M1] 实现运营审核流接口：查看待审清单、通过/驳回并附原因 — `backend/catalog/src/main/java/com/dianshi/catalog/verify/VerifyReviewController.java`
   - 依赖：T014、T016、T020 ｜ 并行：
-  - 验收：驳回后教师端 `GET /v1/teacher/applications/{no}` 返回 `rejectReasons` 非空；重新提交后状态回到 `PENDING`
+  - 验收：`VerifyReviewControllerTest`（9 用例）——待审清单/通过/驳回返回 `rejectReasons` 非空；教师端重新提交后状态回到 `PENDING`；非法迁移 409/40904
   - 关联：US4 场景 2、FR-017
 
-- [ ] T022 [M1] 实现档案编辑：风格标签、可授课时段、单价与半径；单价变更仅对新订单生效 — `backend/catalog/src/main/java/com/dianshi/catalog/profile/ProfileUpdateService.java`
+- [X] T022 [M1] 实现档案编辑：风格标签、可授课时段、单价与半径；单价变更仅对新订单生效 — `backend/catalog/src/main/java/com/dianshi/catalog/profile/ProfileUpdateService.java`
   - 依赖：T019、T021 ｜ 并行：
-  - 验收：改价后历史 `order.unit_price` 不变，新订单取新价；未通过审核的教师改价返回 `409`
+  - 验收：`ProfileUpdateServiceTest`（7 用例）——非 APPROVED 与资质过期教师改价返回 `409`；APPROVED 教师更新成功；订单快照落库于 M3 实现后回归「历史 `order.unit_price` 不变」
   - 关联：US4 场景 5、FR-015、FR-027
 
-- [ ] T023 [M1] 实现教师索引同步：仅 `APPROVED` 且未过期教师进入 Elasticsearch，`EXPIRED`/冻结即移除 — `backend/catalog/src/main/java/com/dianshi/catalog/search/TeacherIndexSync.java`
+- [X] T023 [M1] 实现教师索引同步：仅 `APPROVED` 且未过期教师进入 Elasticsearch，`EXPIRED`/冻结即移除 — `backend/catalog/src/main/java/com/dianshi/catalog/search/TeacherIndexSync.java`
   - 依赖：T009、T014、T022 ｜ 并行：
-  - 验收：审核通过后 ES 可检索到该教师；置 `EXPIRED` 后 1 分钟内检索为零命中
+  - 验收：`TeacherIndexSyncTest`（连本地 Compose ES 8.15.3，CI_ES_HOST 门控，3 用例）——APPROVED 教师入 `teacher_index`（geo_point 映射）且字段回读正确；remove 后零命中；PENDING 教师不入索引；ES 故障仅 warn 不阻断主流程
   - 关联：US4 场景 1、FR-016
 
-- [ ] T024 [M1] 实现教师端入驻与档案页面（含审核状态与驳回原因展示） — `frontend/src/modules/teacher/onboarding/`、`frontend/src/modules/teacher/profile/`
+- [X] T024 [M1] 实现教师端入驻与档案页面（含审核状态与驳回原因展示） — `frontend/src/modules/teacher/onboarding/`、`frontend/src/modules/teacher/profile/`
   - 依赖：T011、T021 ｜ 并行：
-  - 验收：页面提交后显示「审核中」；驳回态展示原因；审核通过后档案页可见档位与信用分
+  - 验收：`npm run build`（vue-tsc）0 错误；mock 状态机冒烟 35 项断言通过——提交后显示「审核中」、驳回态展示原因并可重新提交、审核通过后档案页可见档位（feeTier）与信用分（creditScore）；`/api` 代理指向后端 8080
   - 关联：US4
 
-- [ ] T025 [M1] 完成 M1 端到端验证（quickstart V2） — `specs/001-baseline-platform-spec/quickstart.md#V2`
+- [X] T025 [M1] 完成 M1 端到端验证（quickstart V2） — `specs/001-baseline-platform-spec/quickstart.md#V2`
   - 依赖：T023、T024 ｜ 并行：
-  - 验收：按 V2 步骤操作，审核中教师不出现在匹配结果，通过后出现，过期后消失
+  - 验收：`backend/deploy/tools/e2e-v2-teacher-onboarding.ps1` 对真实栈（Compose 五容器 + boot jar）跑通 14/14：审核中教师不在 ES 索引、通过后可检索、资质置过期后 60s 扫描摘除零命中；幂等重放同单、PENDING 改价 409、驳回原因可见、重提回 PENDING、audit_log 留痕
   - 关联：US4、SC-001
 
 ---

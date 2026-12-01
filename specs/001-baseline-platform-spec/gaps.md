@@ -69,3 +69,29 @@
 - 同时在同一 Compose 栈上重跑 `FlywayBaselineTest`、`RealDatabaseAcceptanceTest`、`RedisIdempotencyRealTest`、`OutboxRealMqTest`，6 条测试全绿。
 - 环境备注：Docker Hub 直连不可达，通过 `~/.docker/daemon.json` 配置 `docker.m.daocloud.io` 等镜像源拉取镜像；Docker 数据盘仍位于 `%LOCALAPPDATA%\Docker\wsl`（C 盘），如需迁移需在 Docker Desktop 设置中改 Disk image location。
 
+---
+
+## M1 追加缺口
+
+## G11 M1 登录为 dev 免密模式
+
+- 现象：`POST /v1/auth/token`（AuthController）按 username 自动建号并签发 24h JWT，不校验密码（account 表已有 password_hash 列，值为空）。
+- 影响：仅可用于本地/演示环境；生产化前必须替换为 BCrypt 密码校验 + 登录限流。
+- 待决：登录契约（用户名/密码/验证码/刷新 token）未在 contracts 中定义，需上游确认后补契约与实现。
+
+## G12 catalog 对当前账号的获取经由 AuditContext
+
+- 现象：catalog 的 pom 未声明 identity 依赖（模块边界），教师端 Controller 无法编译期引用 `AuthPrincipal`，当前账号改从 `AuditContext.actorAccountId()` 获取（AuthInterceptor preHandle 已把 principal 写入，语义等价）。
+- 待决：若希望强类型化，可由 platform-api 注入 `PrincipalResolver` SPI 或 identity 提供轻量 `AuthContext` 共享类型，属架构决策，需上游确认。
+
+## G13 data-model 缺失三张 M1 已建表
+
+- 现象：`account`（identity，V5）、`application_record`（catalog，V4）、`credential`（catalog，V6）三张表在 `data-model.md` 中无定义，M1 按最小必要字段落库。
+- 影响：T077 已有「补齐共享教室数据模型并回写 data-model」的先例；三张表需同样回写。
+- 待决：回写 data-model.md 第 12 节「支撑表」或新增章节（字段以迁移文件为准），属规格文档同步，待上游确认后执行。
+
+## G2 进度更新（前端登录态）
+
+- M1 已接入：`shared/api/http.ts` 自动携带 `Authorization: Bearer`（localStorage `dianshi.token`），教师端页面经 `ensureTeacherToken` 自动换取 dev token；mock 模式（`VITE_USE_MOCK=1`）供无后端演示。
+- 仍缺：路由守卫对 401 的统一处理与 token 过期刷新，待登录契约（G11）确定后补齐。
+
