@@ -66,7 +66,7 @@
   - 验收：手动置 MQ 不可用后消息落 `outbox_message(PENDING)`，恢复后自动补发至 `SENT`；`retry_count` 递增可见
   - 关联：plan D3、FR-020
 
-- [ ] T010 [M0] 提供 Docker Compose 中间件编排（MySQL/Redis/ES/RocketMQ）与健康检查 — `backend/deploy/docker-compose.yml`
+- [X] T010 [M0] 提供 Docker Compose 中间件编排（MySQL/Redis/ES/RocketMQ）与健康检查 — `backend/deploy/docker-compose.yml`
   - 依赖：无 ｜ 并行：[P]
   - 验收：`docker compose up -d` 后 5 个容器 `healthy`；`curl localhost:9200` 返回集群信息
   - 关联：quickstart §2

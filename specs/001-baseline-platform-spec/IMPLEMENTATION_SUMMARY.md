@@ -1,6 +1,6 @@
 # 实施摘要（M0 工程基座）
 
-> 批次：M0 ｜ 状态：代码完成，T004/T005/T007/T009 已真库/真 MQ 验收；T010 受限于本机无 Docker ｜ 规格来源：`specs/001-baseline-platform-spec/`
+> 批次：M0 ｜ 状态：代码完成，T004/T005/T007/T009/T010 已真库/真 MQ/Compose 验收 ｜ 规格来源：`specs/001-baseline-platform-spec/`
 
 ## 1. 本批交付
 
@@ -9,13 +9,13 @@
 | T001 | OpenAPI 契约校验（`ContractSchemaTest` + `scripts/contract-check.ps1`） | [X] |
 | T002 | 错误码、`ApiResult`、全局异常处理与 traceId | [X] |
 | T003 | 状态迁移白名单守卫 `TransitionGuard` | [X] |
-| T004 | 幂等组件：Redis SETNX + `idempotency_record` 唯一约束 + 请求摘要比对 | [X] 唯一约束已真库验收（Redis 层待补） |
+| T004 | 幂等组件：Redis SETNX + `idempotency_record` 唯一约束 + 请求摘要比对 | [X] 唯一约束与 Redis 均真实验收 |
 | T005 | 审计 AOP + `audit_log` 只追加（触发器拦截 UPDATE/DELETE） | [X] 真库验收通过 |
 | T006 | Maven 多模块骨架（13 模块）+ ArchUnit 五条边界断言 | [X] |
 | T007 | 三数据源装配 + Flyway 基线 + 按库授权脚本 | [X] 真库验收通过 |
 | T008 | `Money`（分）、`Bps`（基点）、`Periods`（UTC/自然月） | [X] |
 | T009 | 本地消息表 Outbox + RocketMQ 封装（重试/死信/三主题） | [X] 真 MQ 验收通过 |
-| T010 | Docker Compose 五容器编排与健康检查 | [ ] 本机无 Docker |
+| T010 | Docker Compose 五容器编排与健康检查 | [X] 五容器 healthy 验收通过 |
 | T011 | Vue 3 + TS 骨架、`openapi-typescript`、双角色路由 | [X] |
 | T012 | GitHub Actions CI（构建/单测/契约/Flyway/前端） | [ ] 需在 CI 实际跑一次 |
 
@@ -29,7 +29,10 @@
 | `npm run dev` + GET `/parent`、`/teacher` | 均 200，返回应用入口 |
 | `CI_DB_HOST=127.0.0.1 mvn -pl platform-bootstrap test -Dtest=FlywayBaselineTest,RealDatabaseAcceptanceTest` | BUILD SUCCESS，4 测试全绿（MySQL 8.0.36：ds_domain V1/V2/V3，ds_settlement/ds_pii V0；T004 唯一约束、T005 审计只追加、T007 跨库越权拒绝） |
 | `CI_MQ_NAMESRV=127.0.0.1:9876 mvn -pl platform-bootstrap test -Dtest=OutboxRealMqTest` | BUILD SUCCESS，1 测试全绿（RocketMQ 5.3.1：不可用落 PENDING/retry=1，恢复后补发 SENT，真实消费者收到消息） |
-| `docker --version` | 不可用（未安装），T010 无法执行 |
+| `CI_REDIS_HOST=10.19.33.39 CI_REDIS_DB=1 mvn -pl platform-bootstrap test -Dtest=RedisIdempotencyRealTest` | BUILD SUCCESS，1 测试全绿（真实 Redis：SETNX 首次占用成功、重复占用失败、摘要不被覆盖、结果复用、释放后可重占用） |
+| `docker --version` | Docker Desktop 4.101 + WSL 3.0.1（安装目录 `D:\Workbeach\Docker`） |
+| `docker compose up -d`（`backend/deploy`） | 5 容器全部 `Up (healthy)`：mysql / redis / elasticsearch / rmqnamesrv / rmqbroker |
+| 同一 Compose 栈重跑 4 个验收集成测试 | BUILD SUCCESS，6 测试全绿（Flyway 三库基线、T004 幂等、T005 审计只追加、T007 跨库越权、T009 真 MQ、Redis SETNX） |
 
 ## 3. 本批修复
 
@@ -46,8 +49,6 @@
 
 ## 4. 待补验（依赖环境）
 
-- T004 的 Redis SETNX 前置去重层：本机无 Redis，尚未真机验证，数据库唯一约束层已真库验证。
-- T010：本机无 Docker，无法执行 `docker compose up -d` 五容器 healthy 验收。
 - T012：CI 实际运行一次，验证契约/Flyway/ArchUnit 门禁。
 
 ## 5. 规格缺口

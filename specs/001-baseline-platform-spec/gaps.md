@@ -55,14 +55,17 @@
   - `FlywayBaselineTest`（`CI_DB_HOST=127.0.0.1`）：`ds_domain` 应用 V1/V2/V3，`ds_settlement`、`ds_pii` 各应用 V0，三库基线记录齐备。
   - `RealDatabaseAcceptanceTest`（3 条全绿）：T004 幂等唯一约束、T005 审计只追加（UPDATE/DELETE 均被拒）、T007 跨库查询越权拒绝。
   - `OutboxRealMqTest`（`CI_MQ_NAMESRV=127.0.0.1:9876`）：MQ 不可用时落 `PENDING` 且 `retry_count=1`；恢复后补发 `SENT`，真实消费者收到消息。
+  - `RedisIdempotencyRealTest`（`CI_REDIS_HOST=10.19.33.39`、DB 1）：首次 SETNX 占用成功、同/异摘要重复占用均失败且不覆盖首次摘要、结果可复用、释放后可重新占用。
 - 仍未覆盖：
-  - **Redis 缺失**：T004 的 Redis SETNX 前置去重层仍只有内存替身单测覆盖，未在真实 Redis 上验证；数据库唯一约束层已真库验证。
   - **触发器权限**：MySQL 开启 binlog 时建触发器需 `log-bin-trust-function-creators=1`（或 SUPER）。已在本地 `my.ini`、`docker-compose.yml`、CI service options 三处补齐，真实部署环境需确认该参数。
   - **保留字**：`audit_log` 的 `before`/`after` 是 MySQL 8 保留字，SQL 与 `AuditLogWriter` 已全部反引号包裹，后续迁移新增列需沿用该约定。
 
-## G10 T010 Compose 五容器验收受限于本机无 Docker
+## G10 T010 Compose 五容器验收（已补验）
 
-- 现象：本机未安装 Docker/Compose（`docker --version` 不可用），无法执行 `docker compose up -d` 后 5 个容器 `healthy` 的验收。
-- 当前处理：`deploy/docker-compose.yml` 已完成静态配置（MySQL/Redis/ES/RocketMQ 五服务、健康检查、MySQL `log-bin-trust-function-creators=1`），T010 保持未勾选。
-- 待决：在具备 Docker 的环境执行 `docker compose up -d` 并核对 5 个 healthy、`curl localhost:9200` 返回集群信息后再勾选。
+- 现象：初始环境未安装 Docker/Compose，无法执行 `docker compose up -d` 后 5 个容器 `healthy` 的验收。
+- 当前处理（已补验）：启用 WSL 功能并安装 WSL 3.0.1 + Docker Desktop 4.101（安装目录 `D:\Workbeach\Docker`）后，在 `backend/deploy` 执行 `docker compose up -d`：
+  - `dianshi-mysql`、`dianshi-redis`、`dianshi-elasticsearch`、`dianshi-rmqnamesrv`、`dianshi-rmqbroker` 五容器全部 `Up (healthy)`。
+  - `SHOW DATABASES` 确认 `ds_domain`、`ds_settlement`、`ds_pii` 已由初始化脚本创建。
+- 同时在同一 Compose 栈上重跑 `FlywayBaselineTest`、`RealDatabaseAcceptanceTest`、`RedisIdempotencyRealTest`、`OutboxRealMqTest`，6 条测试全绿。
+- 环境备注：Docker Hub 直连不可达，通过 `~/.docker/daemon.json` 配置 `docker.m.daocloud.io` 等镜像源拉取镜像；Docker 数据盘仍位于 `%LOCALAPPDATA%\Docker\wsl`（C 盘），如需迁移需在 Docker Desktop 设置中改 Disk image location。
 
