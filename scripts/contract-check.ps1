@@ -16,7 +16,7 @@ if (-not $mvn) {
 }
 
 Write-Host ">>> 契约校验：解析 $contracts/*.yaml，检测未声明组件/字段引用"
-& mvn -q -f (Join-Path $backend "pom.xml") -pl platform-api -am test -Dtest=ContractSchemaTest -DfailIfNoTests=false
+& mvn -q -f (Join-Path $backend "pom.xml") -pl platform-api -am test -Dtest=ContractSchemaTest "-DfailIfNoTests=false" "-Dsurefire.failIfNoSpecifiedTests=false"
 $code = $LASTEXITCODE
 if ($code -ne 0) {
     Write-Host "契约校验失败，退出码 $code"

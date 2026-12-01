@@ -10,9 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.36
         env:
           MYSQL_ROOT_PASSWORD: root_dev
+          MYSQL_DATABASE: ds_domain
+          TZ: UTC
         ports:
           - 3306:3306
         options: >-
@@ -20,7 +22,31 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=12
+          --character-set-server=utf8mb4
+          --collation-server=utf8mb4_0900_ai_ci
+          --default-time-zone=+00:00
           --log-bin-trust-function-creators=1
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DS_HOST: 127.0.0.1
+      DS_DOMAIN_PASSWORD: app_domain_dev
+      DS_SETTLEMENT_PASSWORD: app_settlement_dev
+      DS_PII_PASSWORD: app_pii_dev
+      REDIS_HOST: 127.0.0.1
+      CI_REDIS_HOST: 127.0.0.1
+      # grep EnabledIfEnvironmentVariable 得到的门控变量：
+      # CI_DB_HOST -> FlywayBaselineTest / RealDatabaseAcceptanceTest（端口 3306、账号见 init SQL）
+      # CI_REDIS_HOST -> RedisIdempotencyRealTest（端口/库号有默认值 6379/1）
+      # CI_MQ_NAMESRV -> OutboxRealMqTest（本流水线未部署 RocketMQ，保持未注入以跳过）
+      CI_DB_HOST: 127.0.0.1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -28,20 +54,16 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - name: 初始化三库与账号
-        run: |
-          mysql -h127.0.0.1 -uroot -proot_dev < backend/deploy/mysql/init/01-databases.sql
-      - name: 构建与单测（含 ArchUnit）
+      - name: 初始化三库与账号（补建 ds_settlement / ds_pii 及 app_* 用户）
+        run: mysql -h127.0.0.1 -uroot -proot_dev < backend/deploy/mysql/init/01-databases.sql
+      - name: Flyway 预迁移（确保后续真库验收测试有表可依，顺序无关）
+        working-directory: backend
+        run: mvn -B -pl platform-bootstrap -am test -Dtest=FlywayBaselineTest -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false
+      - name: 构建与全量测试（含 ArchUnit、真库与真 Redis 验收）
         working-directory: backend
         run: mvn -B clean verify
-      - name: Flyway 迁移校验
-        working-directory: backend
-        env:
-          CI: 'true'
-          CI_DB_HOST: 127.0.0.1
-        run: mvn -B -pl platform-bootstrap test -Dtest=FlywayBaselineTest
 
-  contract:
+  contract-check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,9 +72,8 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - name: 契约校验
-        working-directory: backend
-        run: mvn -B -pl platform-api -am test -Dtest=ContractSchemaTest
+      - name: 契约校验（pwsh 跨平台执行）
+        run: pwsh scripts/contract-check.ps1
 
   frontend:
     runs-on: ubuntu-latest
@@ -64,8 +85,4 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - working-directory: frontend
-        run: npm ci
-      - working-directory: frontend
-        run: npm run gen:api
-      - working-directory: frontend
-        run: npm run build
+        run: npm ci && npm run build
