@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import ParentHome from '../pages/ParentHome.vue'
 import TeacherHome from '../pages/TeacherHome.vue'
+import OnboardingPage from '../modules/teacher/onboarding/OnboardingPage.vue'
+import ProfilePage from '../modules/teacher/profile/ProfilePage.vue'
 import { resolveRole, type AppRole } from './roles'
 
 declare module 'vue-router' {
@@ -15,7 +17,9 @@ export const router = createRouter({
   routes: [
     { path: '/', redirect: '/parent' },
     { path: '/parent', component: ParentHome, meta: { role: 'PARENT', title: '家长端' } },
-    { path: '/teacher', component: TeacherHome, meta: { role: 'TEACHER', title: '教师端' } }
+    { path: '/teacher', component: TeacherHome, meta: { role: 'TEACHER', title: '教师端' } },
+    { path: '/teacher/onboarding', component: OnboardingPage, meta: { role: 'TEACHER', title: '教师入驻' } },
+    { path: '/teacher/profile', component: ProfilePage, meta: { role: 'TEACHER', title: '教师档案' } }
   ]
 })
 

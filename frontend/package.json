@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
+    "smoke:mock": "node scripts/mock-smoke.mjs",
     "gen:api": "openapi-typescript ../specs/001-baseline-platform-spec/contracts/parent-api.yaml -o src/shared/api/generated/parent.ts && openapi-typescript ../specs/001-baseline-platform-spec/contracts/teacher-api.yaml -o src/shared/api/generated/teacher.ts"
   },
   "dependencies": {
