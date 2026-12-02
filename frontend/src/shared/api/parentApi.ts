@@ -1,0 +1,89 @@
+/**
+ * 家长端 API 封装：路径与 parent-api.yaml 契约一致，类型来自生成的 parent.ts。
+ * /v1/demands、/v1/matches 需 GUARDIAN token：进入家长端页面时若无 token，
+ * 自动调用 dev 发 token 接口换取并存储。
+ */
+import type { components } from './generated/parent'
+import { apiPost, apiPut, getToken, setToken } from './http'
+
+export type DemandCreate = components['schemas']['DemandCreate']
+export type Demand = components['schemas']['Demand']
+export type MatchResponse = components['schemas']['MatchResponse']
+export type Candidate = components['schemas']['Candidate']
+export type MatchReason = components['schemas']['MatchReason']
+export type Explanation = components['schemas']['Explanation']
+export type RelaxableCondition = components['schemas']['RelaxableCondition']
+
+/**
+ * relaxOverrides：契约未定义的「一键放宽」扩展请求参数（T110/T039，真实后端与 mock 按约定支持）。
+ * 放宽仅作用于本次匹配检索条件，不改写需求档案版本：
+ * - radiusMeters：放宽线下检索半径（米）
+ * - timeSlots：替换需求的可上课时段（如放宽为全周宽时段）
+ * - styleTags：替换/清空风格偏好（空数组表示不限定）
+ * - budgetMax：放宽单课时预算上限（分）
+ * - onlineOnly：在原模式基础上追加允许线上授课（如 OFFLINE 因距离不足 3 位时放开线上）
+ */
+export interface RelaxOverrides {
+  radiusMeters?: number
+  timeSlots?: { dayOfWeek?: number; startTime?: string; endTime?: string }[]
+  styleTags?: string[]
+  budgetMax?: number
+  onlineOnly?: boolean
+}
+
+/** createMatch 请求体：契约字段 + 可选 relaxOverrides 扩展 */
+export interface MatchRequestBody {
+  demandNo: string
+  /** 3–5，默认 5 */
+  limit?: number
+  relaxOverrides?: RelaxOverrides
+}
+
+/** POST /v1/demands：为孩子创建需求档案（201 返回 Demand，含版本与授权状态） */
+export function createDemand(body: DemandCreate): Promise<Demand> {
+  return apiPost<Demand>('/v1/demands', body)
+}
+
+/** PUT /v1/demands/{demandNo}：修改档案（生成新版本 version+1，旧版本保留） */
+export function updateDemand(demandNo: string, body: DemandCreate): Promise<Demand> {
+  return apiPut<Demand>(`/v1/demands/${encodeURIComponent(demandNo)}`, body)
+}
+
+/** POST /v1/matches：发起匹配；候选不足 3 位时抛 ApiError（status=409，details 含 insufficientReason/relaxable） */
+export function createMatch(body: MatchRequestBody): Promise<MatchResponse> {
+  return apiPost<MatchResponse>('/v1/matches', body)
+}
+
+/** POST /v1/matches/{matchNo}/teachers/{teacherNo}/explain：追问「为什么推荐他」，与首次展示一致 */
+export function explainRecommendation(matchNo: string, teacherNo: string): Promise<Explanation> {
+  return apiPost<Explanation>(
+    `/v1/matches/${encodeURIComponent(matchNo)}/teachers/${encodeURIComponent(teacherNo)}/explain`
+  )
+}
+
+export interface DevToken {
+  token: string
+  accountNo: string
+  role: string
+}
+
+/** POST /v1/auth/token：开发联调用 token 发放（GUARDIAN 角色），成功后写入 localStorage */
+export async function issueDevToken(username: string): Promise<DevToken> {
+  const data = await apiPost<DevToken>('/v1/auth/token', { username, role: 'GUARDIAN' })
+  if (data?.token) {
+    setToken(data.token)
+  }
+  return data
+}
+
+/**
+ * 页面进入时调用：localStorage 无 token 则自动换取并存储。
+ * 注意：token 存储键 dianshi.token 由家长端与教师端共用，同一浏览器先后演示双角色时
+ * 以最后登录角色为准（后登录会覆盖先登录的 token）。
+ */
+export async function ensureGuardianToken(username = 'guardian-dev'): Promise<DevToken | null> {
+  if (getToken()) {
+    return null
+  }
+  return issueDevToken(username)
+}

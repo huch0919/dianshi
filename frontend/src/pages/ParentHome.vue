@@ -1,8 +1,22 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router'
 import type { paths } from '../shared/api/generated/parent'
 
-const modules = [
-  { name: '需求与匹配', status: 'M2 接入' },
+interface ModuleItem {
+  name: string
+  status: string
+  links?: { label: string; to: string }[]
+}
+
+const modules: ModuleItem[] = [
+  {
+    name: '需求与匹配',
+    status: 'M2 已接入',
+    links: [
+      { label: '孩子建档', to: '/parent/demand' },
+      { label: '匹配结果', to: '/parent/matching' }
+    ]
+  },
   { name: '试课与下单', status: 'M3 接入' },
   { name: '消课与评价', status: 'M4 接入' },
   { name: '数据导出', status: 'M6 接入' }
@@ -15,9 +29,29 @@ void (0 as unknown as ParentPaths)
 <template>
   <section>
     <h1>家长端</h1>
-    <p>骨架页：角色路由与契约类型已接入，业务模块按里程碑落地。</p>
+    <p>角色路由与契约类型已接入，业务模块按里程碑落地。</p>
     <ul>
-      <li v-for="item in modules" :key="item.name">{{ item.name }} — {{ item.status }}</li>
+      <li v-for="item in modules" :key="item.name">
+        {{ item.name }} — {{ item.status }}
+        <span v-if="item.links" class="module-links">
+          <RouterLink v-for="link in item.links" :key="link.to" :to="link.to">{{ link.label }}</RouterLink>
+        </span>
+      </li>
     </ul>
   </section>
 </template>
+
+<style scoped>
+.module-links {
+  margin-left: 12px;
+  display: inline-flex;
+  gap: 12px;
+}
+.module-links a {
+  color: #165dff;
+  text-decoration: none;
+}
+.module-links a:hover {
+  text-decoration: underline;
+}
+</style>
