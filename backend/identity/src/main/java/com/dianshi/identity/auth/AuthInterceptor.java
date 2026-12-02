@@ -12,7 +12,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
  * JWT 鉴权拦截器：解析 Bearer token、写入 AuthContext，
- * 并按路径前缀做角色校验（/v1/teacher/** → TEACHER，/v1/parent/** → GUARDIAN，/v1/ops/** → OPS）。
+ * 并按路径前缀做角色校验（/v1/teacher/** → TEACHER，/v1/parent/**、/v1/demands/**、
+ * /v1/matches/** → GUARDIAN，/v1/ops/** → OPS）。
  */
 public class AuthInterceptor implements HandlerInterceptor {
 
@@ -21,6 +22,8 @@ public class AuthInterceptor implements HandlerInterceptor {
     private static final Map<String, Role> ROLE_PATH_PREFIXES = Map.of(
             "/v1/teacher/", Role.TEACHER,
             "/v1/parent/", Role.GUARDIAN,
+            "/v1/demands/", Role.GUARDIAN,
+            "/v1/matches/", Role.GUARDIAN,
             "/v1/ops/", Role.OPS);
     private static final List<String> PUBLIC_PREFIXES = List.of("/v1/auth/", "/actuator/", "/error/");
 
