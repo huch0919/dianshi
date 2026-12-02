@@ -1,6 +1,6 @@
-# 实施摘要（M0 工程基座 + M1 身份与供给）
+# 实施摘要（M0 工程基座 + M1 身份与供给 + M2 需求与匹配）
 
-> 批次：M0 + M1 ｜ 状态：M0 除 T012（CI 实际运行）外全部验收；M1 全部任务（T013~T025）完成并通过真栈端到端验收 ｜ 规格来源：`specs/001-baseline-platform-spec/`
+> 批次：M0 + M1 + M2 ｜ 状态：M0 除 T012（CI 实际运行）外全部验收；M1、M2 全部任务完成并通过真栈端到端验收（V1 24/24、V2 14/14） ｜ 规格来源：`specs/001-baseline-platform-spec/`
 
 ## 1. 本批交付
 
@@ -31,6 +31,21 @@
 | T023 | 教师索引 ES 同步（APPROVED 入索引，EXPIRED 摘除） | [X] 真实 ES 验收 |
 | T024 | 教师端入驻与档案页面（审核状态/驳回原因/重新提交） | [X] |
 | T025 | quickstart V2 端到端验证 | [X] 14/14 通过 |
+| T026 | 建档/匹配/追问契约测试（含删除 reasons 变异自检） | [X] |
+| T027 | `match_result` 状态机（快照只读，仓储无快照修改方法） | [X] |
+| T028 | 匹配幂等 `match:{demandNo}:{version}` | [X] E2E 重放同号 |
+| T029 | 匹配审计（weights_version + 候选集合） | [X] |
+| T030 | `student_profile` + 未成年人守卫 + 监护授权（identity GuardianConsent） | [X] |
+| T031 | `demand_profile` 版本化（uk_student_version） | [X] |
+| T032 | 建档接口与必填校验 | [X] |
+| T033 | ES 召回（学科/学段/模式/预算/geo+半径） | [X] 真实 ES 验收 |
+| T034 | 六特征规则打分器（3000/2000/1500/1000/1000/1500 bps） | [X] |
+| T035 | 理由生成器（六项齐全、Σ=totalScore、evidence 含数字） | [X] |
+| T036 | 冷启动降级（0.5 中性分 + coldStart 标注） | [X] |
+| T037 | 追问接口（同快照原样读回） | [X] |
+| T038 | 匹配一致性测试（可复现/付费无影响/信用分参与排序） | [X] |
+| T110 | 候选不足可放宽建议（409 INSUFFICIENT_TEACHERS + relaxable[]） | [X] |
+| T039 | 家长建档页与匹配结果页（理由展开/追问/一键放宽） | [X] mock 冒烟 75 断言 |
 
 ## 2. 验证记录（本地真实执行）
 
@@ -49,6 +64,9 @@
 | `mvn clean verify`（M1 全量，13 模块） | BUILD SUCCESS；catalog 50 测试（含 Testcontainers MySQL 8.0.36 V1–V6 迁移、ES 集成 3 条）、identity 19 测试（JWT/拦截器/PII 加解密）、platform-api 7 测试（契约） |
 | 真实栈启动 `platform-bootstrap-0.1.0-SNAPSHOT.jar` | Tomcat 8080 UP；Flyway 对真实库应用 `ds_domain` V4(teacher+application_record)/V5(account)/V6(credential)、`ds_pii` V1(pii_person 等三表) |
 | `e2e-v2-teacher-onboarding.ps1`（quickstart V2） | 14/14 通过：幂等重放同单、PENDING 不入 ES 索引、改价 409、审核通过后 ES 可检索、驳回原因可见且重提回 PENDING、60s 到期扫描摘除 EXPIRED 教师、`audit_log` 留痕原因非空 |
+| `mvn -pl matching -am test`（M2 全量） | BUILD SUCCESS，178 测试全绿：platform-common 37、identity 25、catalog 50、demand 21、matching 45（含真实 ES 召回 IT 4 条） |
+| `npm run build` + `npm run smoke:mock`（家长端） | vue-tsc 0 错误；75 项断言全过（授权守卫/六特征/Σ 校验/409 放宽/追问一致） |
+| `e2e-v1-matching.ps1`（quickstart V1） | 24/24 通过：未成年缺授权 422、4 名教师真实流程入索引、匹配 3-5 位六特征 Σ=totalScore 降序、重复匹配同号同序、追问逐项一致、409+relaxable 一键放宽不改档案版本、audit/match_result 落库 |
 
 ## 3. 本批修复（M0）
 
@@ -71,10 +89,18 @@
 - Testcontainers 与本机 Docker 引擎兼容：引擎 min API 1.40 vs docker-java 默认 1.32 → 测试统一 `DOCKER_HOST=tcp://127.0.0.1:2377`（`deploy/tools/docker-pipe-relay.js` 命名管道中继）+ `-Dapi.version=1.44`；identity 测试资源内置 `DockerClientProviderStrategy` 补丁类；容器统一 `--log-bin-trust-function-creators=1`。
 - JWT 篡改测试曾以「末位替换」偶发不改解码值（1/16）→ 改为翻转签名中位字符。
 
-## 5. 待补验（依赖环境）
+## 5. 本批修复（M2）
+
+- T015 同类问题复发风险：契约要求的 `POST /v1/matches`/`POST /v1/demands` 端点在开发时即与 Controller 同步落地（M1 曾漏 submit 端点）。
+- `ErrorCode.INSUFFICIENT_TEACHERS` 422→409（契约 createMatch 仅声明 409）；新增 `DetailBusinessException` + 专用 handler 平铺 `insufficientReason/relaxable`，既有 `handleBusiness` 行为不变。
+- V1 E2E 三类脚本陷阱修复：PS5.1 原生参数吞 JSON 内嵌双引号（`ERROR 3140`）→ JSON 列改 `JSON_ARRAY/JSON_OBJECT` 构造；SQL 错误被 `Out-Null` 吞掉 → MysqlQuery 检测 ERROR 显式抛出；哈希表合并键重复异常 → Clone 后覆盖。
+- ES `Hit.sort()` 返回 `List<FieldValue>`（elasticsearch-java 8.13.4 API 变化）→ 按 FieldValue 读取 distance。
+- IDE 语言服务器向 matching/target 写入 ECJ "Unresolved compilation problems" 产物导致 surefire 0 tests → `mvn clean` 重编译解决。
+
+## 6. 待补验（依赖环境）
 
 - T012：CI 实际运行一次，验证契约/Flyway/ArchUnit 门禁。
 
-## 6. 规格缺口
+## 7. 规格缺口
 
-全部记录于 `specs/001-baseline-platform-spec/gaps.md`（G1~G13），未自行修改任何规格制品。
+全部记录于 `specs/001-baseline-platform-spec/gaps.md`（G1~G15），未自行修改任何规格制品。

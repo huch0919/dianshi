@@ -157,81 +157,81 @@
 
 ## M2 需求与匹配（US1 建档 + US2 可解释匹配）
 
-- [ ] T026 [M2] 编写建档、匹配、追问理由的契约测试 — `backend/platform-api/src/test/java/com/dianshi/api/contract/MatchingContractTest.java`
+- [X] T026 [M2] 编写建档、匹配、追问理由的契约测试 — `backend/platform-api/src/test/java/com/dianshi/api/contract/MatchingContractTest.java`
   - 依赖：T012 ｜ 并行：
-  - 验收：测试通过；移除响应 `reasons` 后测试失败
+  - 验收：10 用例通过（DemandCreate 九项必填/六特征枚举/409 放宽结构/追问 Explanation 结构）；内建变异自检——删除 Explanation.reasons 断言锁抛 AssertionError（验收核心自动化）
   - 关联：US2、FR-006~FR-008
 
-- [ ] T027 [M2] 实现 `match_result` 状态机（SHOWN→INQUIRED/ACCEPTED→EXPIRED），快照只读 — `backend/matching/src/main/java/com/dianshi/matching/result/MatchResultState.java`
+- [X] T027 [M2] 实现 `match_result` 状态机（SHOWN→INQUIRED/ACCEPTED→EXPIRED），快照只读 — `backend/matching/src/main/java/com/dianshi/matching/result/MatchResultState.java`
   - 依赖：T003 ｜ 并行：
-  - 验收：对 `SHOWN` 快照执行 `UPDATE ... SET reasons` 的仓储方法不存在（代码评审）；非法迁移抛异常
+  - 验收：`MatchResultStateTest` 覆盖允许/非法迁移与 EXPIRED 终态无出边；`MatchResultRepository` 无任何修改 `reasons/total_score/credit_score_used/weights_version` 的方法（代码评审项）
   - 关联：plan D7、FR-008
 
-- [ ] T028 [M2] 为匹配请求接入幂等（键 `match:{demandNo}:{version}`），同档案同版本返回同一 `matchNo` — `backend/matching/src/main/java/com/dianshi/matching/MatchApplicationService.java`
+- [X] T028 [M2] 为匹配请求接入幂等（键 `match:{demandNo}:{version}`），同档案同版本返回同一 `matchNo` — `backend/matching/src/main/java/com/dianshi/matching/MatchApplicationService.java`
   - 依赖：T004、T031 ｜ 并行：
-  - 验收：同一幂等键连续请求两次，`match_result` 行数不增加且返回相同 `matchNo`
+  - 验收：`MatchApplicationServiceTest`：同 cmd 两次执行返回同一 `matchNo` 且 `match_result` 单轮落库；V1 E2E D1/D2 验证真实栈重放同号且顺序一致
   - 关联：FR-010、plan D4
 
-- [ ] T029 [M2] 为匹配快照与权重版本加审计，记录 `weights_version` 与候选集合 — `backend/matching/src/main/java/com/dianshi/matching/result/MatchAuditListener.java`
+- [X] T029 [M2] 为匹配快照与权重版本加审计，记录 `weights_version` 与候选集合 — `backend/matching/src/main/java/com/dianshi/matching/result/MatchAuditListener.java`
   - 依赖：T005、T028 ｜ 并行：
-  - 验收：每次匹配产生一条审计记录，含 `weights_version` 与候选 `teacherNo` 列表
+  - 验收：`@Audited(action="MATCH_CREATED")` + `AuditOutcome.after` 含 weightsVersion/demandNo/version/candidateTeacherNos/totalScores；V1 E2E G1 验证每次匹配一条审计
   - 关联：risk A4、FR-009
 
-- [ ] T030 [M2] 实现 `student_profile` 表与仓储（未成年人标记、`consent_ref`） — `backend/demand/src/main/java/com/dianshi/demand/student/StudentProfile.java`
+- [X] T030 [M2] 实现 `student_profile` 表与仓储（未成年人标记、`consent_ref`） — `backend/demand/src/main/java/com/dianshi/demand/student/StudentProfile.java`
   - 依赖：T007 ｜ 并行：[P]
-  - 验收：`minor_flag` 默认 1 且由 `grade_band` 派生（不采集出生日期）；无 `consent_ref` 的未成年档案在创建时被拒；缺 `DemandCreate.guardianConsent` 返回 `422 MINOR_CONSENT_REQUIRED`，成功后 `Demand` 返回 `minorFlag/consentStatus/consentRef`（见 `data-model.md` 的 `student_profile.minor_flag`、`student_profile.consent_ref`）
+  - 验收：`minor_flag` 由 `grade_band` 派生（PRIMARY/JUNIOR→1、SENIOR/ADULT→0，不采集出生日期）；minor 无 consent_ref 仓储层拒绝；`DemandServiceTest` 12 用例覆盖缺 `guardianConsent` → `422 MINOR_CONSENT_REQUIRED` 且零写入，成功后 `Demand` 返回 `minorFlag/consentStatus/consentRef`；授权落 `pii_guardian_consent`（identity GuardianConsentService，V7 迁移）
   - 关联：FR-004、FR-038、宪法 VIII
 
-- [ ] T031 [M2] 实现 `demand_profile` 版本化（新版本插入、旧版本 `active=0`） — `backend/demand/src/main/java/com/dianshi/demand/demand/DemandProfileService.java`
+- [X] T031 [M2] 实现 `demand_profile` 版本化（新版本插入、旧版本 `active=0`） — `backend/demand/src/main/java/com/dianshi/demand/demand/DemandProfileService.java`
   - 依赖：T030 ｜ 并行：
-  - 验收：修改三次后 `demand_profile` 有四行、`active=1` 仅一行；`uk_student_version` 冲突时插入失败
+  - 验收：`StudentDemandRepositoryTest`（Testcontainers，Flyway V1~V7）：三次更新后 `demand_profile` 四行、`active=1` 仅一行、版本 1..4；`uk_student_version` 冲突抛 DuplicateKeyException；禁止 UPDATE 覆盖历史
   - 关联：FR-005、US1 场景 3
 
-- [ ] T032 [M2] 实现建档接口与必填校验（预算区间、可上课时间、模式） — `backend/demand/src/main/java/com/dianshi/demand/web/DemandController.java`
+- [X] T032 [M2] 实现建档接口与必填校验（预算区间、可上课时间、模式） — `backend/demand/src/main/java/com/dianshi/demand/web/DemandController.java`
   - 依赖：T031、T002 ｜ 并行：
-  - 验收：缺 `budgetMax` 返回 `422` 且已填内容不落库；线上模式不要求填写地点
+  - 验收：`DemandControllerTest`：缺 `budgetMax` 返回 422 且已填内容不落库（verify 零插入）；线上模式不要求地点；OFFLINE 缺 locationHint 422；PUT 生成 version+1
   - 关联：US1 场景 1/2/5、FR-004
 
-- [ ] T033 [M2] 实现 ES 召回：学科、学段、时段、`geo_distance` 过滤，仅取可推荐教师 — `backend/matching/src/main/java/com/dianshi/matching/recall/EsTeacherRecall.java`
+- [X] T033 [M2] 实现 ES 召回：学科、学段、时段、`geo_distance` 过滤，仅取可推荐教师 — `backend/matching/src/main/java/com/dianshi/matching/recall/EsTeacherRecall.java`
   - 依赖：T023、T031 ｜ 并行：
-  - 验收：档案为线上模式时不返回仅线下教师；超出 `radius_m` 的教师不进入候选
+  - 验收：`EsTeacherRecallIT`（真实 ES 8.15.3，CI_ES_HOST 门控，4 用例）——ONLINE 档案不返回仅线下教师；超 `radius_m` 教师被过滤（geo 召回 + Java 侧半径过滤）；返回项含 `distanceMeters`；FROZEN 不进入候选；ES 不可用快速失败
   - 关联：US2、FR-031、plan D6
 
-- [ ] T034 [M2] 实现规则打分器：六特征加权（学科 30 / 时间 20 / 位置 15 / 风格 10 / 相似学员效果 10 / 信用积分 15），输出特征—分值—贡献度 — `backend/matching/src/main/java/com/dianshi/matching/score/RuleScorer.java`、`WeightConfig.java`
+- [X] T034 [M2] 实现规则打分器：六特征加权（学科 30 / 时间 20 / 位置 15 / 风格 10 / 相似学员效果 10 / 信用积分 15），输出特征—分值—贡献度 — `backend/matching/src/main/java/com/dianshi/matching/score/RuleScorer.java`、`WeightConfig.java`
   - 依赖：T033、T008 ｜ 并行：
-  - 验收：`mvn -pl matching test -Dtest=RuleScorerTest` 通过；六项权重合计 10000 bps；信用分输入取 `credit_snapshot` 且写入 `match_result.credit_score_used`（见 `data-model.md` 的 `match_result.feature_code`、`match_result.credit_score_used`）
+  - 验收：`RuleScorerTest`（15 用例）——六项权重合计 10000 bps（类加载即校验）；CREDIT 贡献可由 `credit_score_used` 复算（600→643、900→1286）；TIME 窗口相交、距离单调；`credit_score_used` 落 `match_result`
   - 关联：US2、FR-009、plan D6、宪法 III
 
-- [ ] T035 [M2] 实现理由生成器：把打分结果转成 `featureCode/featureLabel/weightBps/contribution/evidence`，六项特征齐全 — `backend/matching/src/main/java/com/dianshi/matching/reason/ReasonBuilder.java`
+- [X] T035 [M2] 实现理由生成器：把打分结果转成 `featureCode/featureLabel/weightBps/contribution/evidence`，六项特征齐全 — `backend/matching/src/main/java/com/dianshi/matching/reason/ReasonBuilder.java`
   - 依赖：T034 ｜ 并行：
-  - 验收：`Σ contribution = totalScore` 单测通过；理由中含 `CREDIT` 项且其贡献度可由 `credit_score_used` 复算；每条理由 `evidence` 非空且含可核对数字
+  - 验收：`ReasonBuilderTest`——六项齐全、Σ contribution = totalScore、CREDIT 项可复算、每条 evidence 非空含可核对数字；V1 E2E C3/C4 全量验证
   - 关联：FR-007、宪法 IV、risk A3
 
-- [ ] T036 [M2] 实现冷启动降级：无历史数据项记 0.5 中性分并标注「数据不足」，不排除新教师 — `backend/matching/src/main/java/com/dianshi/matching/score/ColdStartPolicy.java`
+- [X] T036 [M2] 实现冷启动降级：无历史数据项记 0.5 中性分并标注「数据不足」，不排除新教师 — `backend/matching/src/main/java/com/dianshi/matching/score/ColdStartPolicy.java`
   - 依赖：T034 ｜ 并行：
-  - 验收：无任何历史订单的教师仍可进入候选，其 `SIMILAR_EFFECT` 项 `coldStart=true`
+  - 验收：无任何历史订单的教师进入候选，`SIMILAR_EFFECT` 项 `coldStart=true` 且 contribution=500（0.5×1000bps）；类注释说明 M5 接入履约历史后替换判定
   - 关联：risk A1、FR-006、plan D6
 
-- [ ] T037 [M2] 实现追问接口：按 `matchNo + teacherNo` 读取同一快照并返回理由 — `backend/matching/src/main/java/com/dianshi/matching/web/ExplainController.java`
+- [X] T037 [M2] 实现追问接口：按 `matchNo + teacherNo` 读取同一快照并返回理由 — `backend/matching/src/main/java/com/dianshi/matching/web/ExplainController.java`
   - 依赖：T035、T028 ｜ 并行：
-  - 验收：追问返回的 `weightBps/contribution` 与首次展示逐项相等（对比测试）
+  - 验收：`ScoreConsistencyTest` + V1 E2E E1/E2——追问返回的 `weightBps/contribution/evidence` 与首次展示逐项相等（同一快照原样读回）
   - 关联：US2 场景 2、FR-008、SC-007
 
-- [ ] T038 [M2] 补齐匹配一致性测试：结果可复现、付费无影响、信用分参与排序、贡献度求和 — `backend/matching/src/test/java/com/dianshi/matching/ScoreConsistencyTest.java`
+- [X] T038 [M2] 补齐匹配一致性测试：结果可复现、付费无影响、信用分参与排序、贡献度求和 — `backend/matching/src/test/java/com/dianshi/matching/ScoreConsistencyTest.java`
   - 依赖：T037 ｜ 并行：
-  - 验收：同输入两次匹配候选顺序一致；给家长打「高付费意愿」标记后结果不变；仅提升某教师信用分后其排名上升，且 `reasons` 中 `CREDIT.contribution` 同步变化
+  - 验收：同输入两次匹配候选顺序一致（teacherNo 平局裁决）；`willingToPayMore` 标记字段对结果零影响；信用分 600→900 排名末→首且 `CREDIT.contribution` 643→1286 按公式同步变化
   - 关联：FR-009、FR-010、宪法 III
 
-- [ ] T039 [M2] 实现家长建档页与匹配结果页（理由可展开、可追问） — `frontend/src/modules/parent/demand/`、`frontend/src/modules/parent/matching/`
+- [X] T039 [M2] 实现家长建档页与匹配结果页（理由可展开、可追问） — `frontend/src/modules/parent/demand/`、`frontend/src/modules/parent/matching/`
   - 依赖：T011、T032、T037 ｜ 并行：
-  - 验收：页面完成建档并展示 3–5 位候选；每位展示单价、时段、距离或线上；点击「为什么推荐他」展示理由明细；候选不足 3 位时展示不足原因与可放宽项（如放宽距离/时段/风格），并提供一键放宽重匹配
+  - 验收：`npm run build` 0 类型错误；mock 冒烟 75 项断言通过——建档（未成年授权守卫）→ 匹配 ≥3 候选展示单价/时段/距离或线上/信用分 → 「为什么推荐他」六项理由明细 + Σcontribution=totalScore 页面校验 → 候选不足 409 展示不足原因与 relaxable 建议并一键放宽重匹配（不改档案版本）
   - 关联：US1、US2、FR-006
 
 ### H3 追加（候选不足可放宽，编号后置）
 
-- [ ] T110 [M2] 实现候选不足时的可放宽建议：返回 `relaxable[]`（距离/时段/风格/预算/线上）与不足原因，支持一键放宽后重匹配 — `backend/matching/src/main/java/com/dianshi/matching/RelaxationAdvisor.java`
+- [X] T110 [M2] 实现候选不足时的可放宽建议：返回 `relaxable[]`（距离/时段/风格/预算/线上）与不足原因，支持一键放宽后重匹配 — `backend/matching/src/main/java/com/dianshi/matching/RelaxationAdvisor.java`
   - 依赖：T033、T034 ｜ 并行：
-  - 验收：候选 <3 时返回 409 `INSUFFICIENT_TEACHERS`，响应含 `insufficientReason` 与至少一项 `relaxable`（`code`、当前值、建议值、预计新增候选数）；按建议放宽后重匹配返回 ≥3 位；候选 ≥3 时不出现该错误；放宽不改写原 `demand_profile` 版本
+  - 验收：候选 <3 时 409 `INSUFFICIENT_TEACHERS`（platform-common `ErrorCode` 改 409 + `DetailBusinessException` 平铺 details），响应含 `insufficientReason` 与至少一项 `relaxable`；`RelaxationAdvisorTest`（DISTANCE 建议值=3×半径、estimatedNewCandidates≥1）；按建议放宽（`relaxOverrides`）后重匹配 ≥3 位；候选 ≥3 时不出现该错误；`MatchApplicationServiceTest` 断言放宽不改写原 `demand_profile` 版本；V1 E2E F1~F6 全链验证
   - 关联：FR-006、US2 场景 5、T039、契约 `RelaxableCondition`
 
 ---

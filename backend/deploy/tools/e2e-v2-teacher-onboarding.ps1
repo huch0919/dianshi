@@ -1,4 +1,4 @@
-﻿# quickstart V2 教师入驻审核前置：端到端验收脚本
+﻿﻿# quickstart V2 教师入驻审核前置：端到端验收脚本
 # 前置：Compose 栈五容器 healthy；platform-bootstrap 已在 127.0.0.1:8080 启动
 # 用法：powershell -File e2e-v2-teacher-onboarding.ps1 [-DockerExe "D:\Workbeach\Docker\resources\bin\docker.exe"]
 param(

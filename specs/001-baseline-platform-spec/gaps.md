@@ -93,5 +93,26 @@
 ## G2 进度更新（前端登录态）
 
 - M1 已接入：`shared/api/http.ts` 自动携带 `Authorization: Bearer`（localStorage `dianshi.token`），教师端页面经 `ensureTeacherToken` 自动换取 dev token；mock 模式（`VITE_USE_MOCK=1`）供无后端演示。
+- M2 已接入：家长端 `ensureGuardianToken`，`ApiError.details` 解析错误体平铺字段（409 relaxable 建议直达前端）。
 - 仍缺：路由守卫对 401 的统一处理与 token 过期刷新，待登录契约（G11）确定后补齐。
+
+---
+
+## M2 追加缺口
+
+## G14 教师学科/学段/地理资料缺产品化入口
+
+- 现象：teacher 的 `subject_codes`、`grade_band`、`base_location` 在入驻/档案编辑（T022）中均无写入路径；`ProfileUpdateService` 仅覆盖 styleTags/availability/price/online/radius/坐标（坐标经 updateProfile 可写但页面未提供）。M1/M2 E2E 通过 SQL 直改教师资料后再审核通过来灌入测试教师。
+- 影响：真实用户无法自助补全学科与学段；匹配召回依赖这些字段。
+- 待决：入驻申请的 certificates 已含学科信息（ApplicationSubmitCommand.certificates 未含 subjectCodes/gradeBand）——需上游确认是「申请单带学科/学段审核通过时回填 teacher」还是「档案编辑开放 subjectCodes/gradeBand」，属契约变更，需确认后实施。
+
+## G15 匹配召回的时段过滤落在打分层
+
+- 现象：teacher_index 文档未含 availability（可授课时段），T033 的 ES 召回仅做学科/学段/模式/预算/地理过滤，时段交集在打分层 TIME 特征体现（不排除零交集教师）。
+- 影响：纯时段完全不匹配的教师仍占召回名额（分数低靠后），候选极多时需上翻页。
+- 待决：是否将 availability 同步进 ES 并在召回层过滤，属索引结构变更，需上游确认。
+
+## G13 进度说明
+
+- `account`（V5）、`application_record`（V4）、`credential`（V6）、`student_profile`/`demand_profile`（V7）、`match_result`（V8）已按 data-model 落地；`demand_profile.demand_no` 未设行级唯一（版本链多行共享，由 uk_student_version 承载），迁移内有注释说明，回写 data-model 时需一并注明。
 
