@@ -1,5 +1,7 @@
 package com.dianshi.common.error;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -22,6 +24,23 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResult<Void>> handleBusiness(BusinessException ex) {
         ErrorCode code = ex.errorCode();
         return ResponseEntity.status(code.httpStatus()).body(ApiResult.fail(code, ex.getMessage()));
+    }
+
+    /**
+     * 携带结构化扩展字段的业务异常（如候选不足 409 的 insufficientReason/relaxable）：
+     * 在 code/message/traceId 之外把 details 逐项平铺到响应顶层，与既有
+     * {@link #handleBusiness(BusinessException)} 的 message 格式保持一致。
+     * Spring 按「更具体类型优先」选择本方法，BusinessException 的行为不受影响。
+     */
+    @ExceptionHandler(DetailBusinessException.class)
+    public ResponseEntity<Map<String, Object>> handleDetailBusiness(DetailBusinessException ex) {
+        ErrorCode code = ex.errorCode();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("code", code.code());
+        body.put("message", code.name() + ": " + ex.getMessage());
+        body.put("traceId", TraceIds.current());
+        body.putAll(ex.details());
+        return ResponseEntity.status(code.httpStatus()).body(body);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

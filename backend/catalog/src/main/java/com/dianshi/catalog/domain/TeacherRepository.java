@@ -122,6 +122,13 @@ public class TeacherRepository {
         return first(jdbcTemplate.query(TEACHER_SELECT + " WHERE teacher_no = ?", this::mapTeacher, teacherNo));
     }
 
+    /** 追加只读查询（T028 匹配落库需 teacher 主键；Teacher record 不含自增 id）。 */
+    public Optional<Long> findIdByTeacherNo(String teacherNo) {
+        List<Long> ids = jdbcTemplate.query(
+                "SELECT id FROM teacher WHERE teacher_no = ?", (rs, rowNum) -> rs.getLong("id"), teacherNo);
+        return first(ids);
+    }
+
     public Optional<Teacher> findByAccountId(long accountId) {
         return first(jdbcTemplate.query(TEACHER_SELECT + " WHERE account_id = ?", this::mapTeacher, accountId));
     }

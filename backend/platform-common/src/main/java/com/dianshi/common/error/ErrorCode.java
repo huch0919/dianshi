@@ -16,7 +16,8 @@ public enum ErrorCode {
     IDEM_RESULT_UNAVAILABLE(40903, 409, "首次结果已过期，无法重放"),
     ILLEGAL_STATE_TRANSITION(40904, 409, "非法的状态迁移"),
     MINOR_CONSENT_REQUIRED(42200, 422, "缺少监护人同意"),
-    INSUFFICIENT_TEACHERS(42201, 422, "可用教师不足"),
+    // 契约 POST /v1/matches 仅声明 409（InsufficientTeachers），故 HTTP 状态取 409
+    INSUFFICIENT_TEACHERS(42201, 409, "可用教师不足"),
     INTERNAL_ERROR(50000, 500, "服务内部错误");
 
     private final int code;
