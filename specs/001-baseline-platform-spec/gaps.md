@@ -116,3 +116,31 @@
 
 - `account`（V5）、`application_record`（V4）、`credential`（V6）、`student_profile`/`demand_profile`（V7）、`match_result`（V8）已按 data-model 落地；`demand_profile.demand_no` 未设行级唯一（版本链多行共享，由 uk_student_version 承载），迁移内有注释说明，回写 data-model 时需一并注明。
 
+---
+
+## M3 追加缺口
+
+## G16 trial_lesson 爽约字段为 data-model 补充列
+
+- 现象：T109（试课爽约比例）验收要求写入 `no_show_party/no_show_at/refund_ratio_bps`，但 data-model §5 trial_lesson 未定义这些字段（§7 lesson 有，但 lesson 表属 M4 且与试课表分离）。
+- 当前处理：V9 迁移在 trial_lesson 追加三列 + `CHECK (refund_ratio_bps IN (0,5000,10000) OR NULL)`；正课爽约在 M4 按 §7 lesson 字段实现。
+- 待决：回写 data-model §5（补充列）或裁定试课爽约统一挂 lesson 表，需上游确认。
+
+## G17 escrow_account.expected_total_cents 为建账补充列
+
+- 现象：T099 要求「amountCents 与订单不一致时 FAILED 不入账」，但 settlement 禁止读取 ds_domain.order，data-model §12 escrow_account 无期望金额列。
+- 当前处理：booking 经 SettlementPort.openEscrowAccount(orderNo, expectedTotalCents) 建账时写入期望总额，settlement 仅凭本库数据完成金额校验。
+- 待决：回写 data-model §12 或改由回调体携带订单金额快照，需上游确认。
+
+## G18 refund_record 允许 trial_no（试课退款）
+
+- 现象：试课退款（T049）无订单号，data-model §12 refund_record.order_no 隐含 NOT NULL。
+- 当前处理：V1 迁移放宽 order_no 为 NULL 并新增 trial_no 列 + `CHECK (order_no IS NOT NULL OR trial_no IS NOT NULL)`。
+- 待决：回写 data-model §12，需上游确认。
+
+## G19 trial_review 表由 M3 补充
+
+- 现象：三方试课评价（T050）在 data-model 中无对应表（§9 review 仅覆盖订单课次评价）。
+- 当前处理：V9 建 trial_review（uk_trial_reviewer 一角色一评，scores JSON 兼容家长端四维与教师端三维评分结构）。
+- 待决：回写 data-model 或裁定试课评价并入 review 表（需加 trial_no 维度），需上游确认。
+

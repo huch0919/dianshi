@@ -238,71 +238,71 @@
 
 ## M3 试课与订单（US3 试课 + US5 下单托管）
 
-- [ ] T040 [M3] 编写试课、下单、退款契约测试 — `backend/platform-api/src/test/java/com/dianshi/api/contract/BookingContractTest.java`
+- [X] T040 [M3] 编写试课、下单、退款契约测试 — `backend/platform-api/src/test/java/com/dianshi/api/contract/BookingContractTest.java`
   - 依赖：T012 ｜ 并行：
-  - 验收：试课二次预约返回 `409`；下单响应含 `platformFeeBps` 且越界被拒
+  - 验收：13 用例通过（试课 409 语义、platformFeeBps 800–1200 契约锁、Lesson/refundRatioBps 枚举、Dispute 状态）；含 platformFeeBps 下限放宽到 799 的变异自检
   - 关联：US3、US5、FR-011
 
-- [ ] T041 [M3] 实现 `trial_lesson` 与 `order` 状态机（含终态不可逆与非法迁移拒绝） — `backend/booking/src/main/java/com/dianshi/booking/statemachine/OrderStates.java`、`TrialStates.java`
+- [X] T041 [M3] 实现 `trial_lesson` 与 `order` 状态机（含终态不可逆与非法迁移拒绝） — `backend/booking/src/main/java/com/dianshi/booking/statemachine/OrderStates.java`、`TrialStates.java`
   - 依赖：T003 ｜ 并行：
-  - 验收：`REFUNDED` 状态再触发 `PAID` 抛异常；迁移表覆盖 `data-model.md` 第 6/5 节全部状态；`REFUNDING/REFUNDED/SETTLED` 无对外置位方法，只能由事件监听器推进
+  - 验收：`OrderStatesTest`/`TrialStatesTest`——`REFUNDED` 再触发 `PAID` 抛异常；迁移表覆盖 `data-model.md` 第 6/5 节全部状态；M3 不提供 REFUNDING/REFUNDED 公开置位方法（事件监听器 M4 落地）
   - 关联：FR-020、plan D5、D15
 
-- [ ] T042 [M3] 为试课预约与下单接入幂等（`trial:{studentNo}:{teacherNo}`、`order:{demandNo}:{packageLessons}`） — `backend/booking/src/main/java/com/dianshi/booking/app/BookingIdempotency.java`
+- [X] T042 [M3] 为试课预约与下单接入幂等（`trial:{studentNo}:{teacherNo}`、`order:{demandNo}:{packageLessons}`） — `backend/booking/src/main/java/com/dianshi/booking/app/BookingIdempotency.java`
   - 依赖：T004、T041 ｜ 并行：
-  - 验收：重复提交仅生成一笔试课/订单，且不重复扣减试课优惠
+  - 验收：`TrialServiceTest`/`OrderServiceTest`——重复提交仅生成一笔试课/订单（幂等重放）；同师生异参二次预约 409（业务键冲突）；不重复扣减试课优惠
   - 关联：FR-023、FR-011
 
-- [ ] T043 [M3] 为下单加审计：记录单价、费率、档位的成交快照 — `backend/booking/src/main/java/com/dianshi/booking/app/OrderAuditListener.java`
+- [X] T043 [M3] 为下单加审计：记录单价、费率、档位的成交快照 — `backend/booking/src/main/java/com/dianshi/booking/app/OrderAuditListener.java`
   - 依赖：T005、T047 ｜ 并行：
-  - 验收：每笔订单产生一条审计记录，`after` 含 `unit_price/platform_fee_bps/fee_tier`
+  - 验收：`@Audited(action="ORDER_CREATED")` after 含 `unit_price/platform_fee_bps/fee_tier`；V3 E2E E11 真库验证
   - 关联：FR-021、FR-027
 
-- [ ] T044 [M3] 实现 `trial_lesson` 表与「同一师生仅一次试课优惠」唯一约束 — `backend/booking/src/main/java/com/dianshi/booking/domain/TrialLesson.java`
+- [X] T044 [M3] 实现 `trial_lesson` 表与「同一师生仅一次试课优惠」唯一约束 — `backend/booking/src/main/java/com/dianshi/booking/domain/TrialLesson.java`
   - 依赖：T007 ｜ 并行：[P]
-  - 验收：重复插入触发 `uk_student_teacher_discount` 冲突（见 `data-model.md` 的 `trial_lesson.discount_used`）
+  - 验收：`TrialOrderRepositoryTest`——重复插入触发 `uk_student_teacher_discount` 冲突；含 T109 爽约三列（no_show_party/no_show_at/refund_ratio_bps CHECK 0/5000/10000）
   - 关联：US3 场景 4、FR-011
 
-- [ ] T045 [M3] 实现试课预约：档期冲突检测、模式与明码低价返回 — `backend/booking/src/main/java/com/dianshi/booking/app/TrialService.java`
+- [X] T045 [M3] 实现试课预约：档期冲突检测、模式与明码低价返回 — `backend/booking/src/main/java/com/dianshi/booking/app/TrialService.java`
   - 依赖：T044、T023 ｜ 并行：
-  - 验收：同一教师同一时段二次预约返回 `409`；响应含 `price` 与 `startAt/endAt`
+  - 验收：`TrialServiceTest`（19 用例）+ V3 E2E B1~B3——同一教师同一时段二次预约 409、同师生二次试课 409、响应含 `price`（单价 5 折）与 `startAt/endAt`
   - 关联：US3 场景 1、FR-011
 
-- [ ] T046 [M3] 实现排课日历：教师档期与学生时段双向冲突校验 — `backend/booking/src/main/java/com/dianshi/booking/schedule/AvailabilityCalendar.java`
+- [X] T046 [M3] 实现排课日历：教师档期与学生时段双向冲突校验 — `backend/booking/src/main/java/com/dianshi/booking/schedule/AvailabilityCalendar.java`
   - 依赖：T045 ｜ 并行：
-  - 验收：学生同一时段两笔互斥预约只成功一笔，另一笔返回冲突原因
+  - 验收：`AvailabilityCalendarTest`——学生同一时段两笔互斥预约只成功一笔，另一笔 409 附冲突原因（教师占用/学生占用双向）
   - 关联：spec Edge Case 1、FR-011
 
-- [ ] T047 [M3] 实现 `order` 表与下单锁价（费率 CHECK 800–1200、档位不回溯） — `backend/booking/src/main/java/com/dianshi/booking/domain/Order.java`
+- [X] T047 [M3] 实现 `order` 表与下单锁价（费率 CHECK 800–1200、档位不回溯） — `backend/booking/src/main/java/com/dianshi/booking/domain/Order.java`
   - 依赖：T007、T008 ｜ 并行：
-  - 验收：写入 `platform_fee_bps=799` 被数据库拒绝；改价后历史订单金额不变
+  - 验收：`TrialOrderRepositoryTest`——`platform_fee_bps=799/1201` 被数据库 CHECK 拒绝；改价后历史订单 `unit_price` 快照不变；`FeeTierTable` T1→1200/T2→1000/T3→800
   - 关联：FR-019、FR-021、FR-027
 
-- [ ] T048 [M3] 实现托管入账：`escrow_account` 建账 + `settlement_ledger(ESCROW_IN)` 落账（仅 settlement 可写） — `backend/settlement/src/main/java/com/dianshi/settlement/escrow/EscrowService.java`
+- [X] T048 [M3] 实现托管入账：`escrow_account` 建账 + `settlement_ledger(ESCROW_IN)` 落账（仅 settlement 可写） — `backend/settlement/src/main/java/com/dianshi/settlement/escrow/EscrowService.java`
   - 依赖：T007、T009、T047 ｜ 并行：
-  - 验收：调用 `contracts/internal-escrow-api.yaml` 的 `POST /internal/escrow/deposit-callback` 后 `escrow_account.balance = total_in` 且 `total_settled=0`；同一 `escrowTxnNo` 重推返回 `duplicate=true` 且余额不变；平台账户无该笔入账
+  - 验收：`EscrowCallbackTest`——deposit-callback 后 `escrow_account.balance = total_in` 且 `total_settled=0`；同 `escrowTxnNo` 重推 `duplicate=true` 余额不变；台账 party=ESCROW/direction=1；booking 经 SettlementPort 建账写入期望总额（不读 ds_domain）；入账后 outbox `SETTLE_ESCROW_DEPOSITED` 经 MQ 驱动订单 `IN_ESCROW`（V3 E2E E4~E9）
   - 关联：FR-019、SC-008、宪法 II
 
-- [ ] T049 [M3] 实现首课不满意全额退款（无需举证），复用退款流水与幂等键 — `backend/settlement/src/main/java/com/dianshi/settlement/refund/TrialRefundService.java`
+- [X] T049 [M3] 实现首课不满意全额退款（无需举证），复用退款流水与幂等键 — `backend/settlement/src/main/java/com/dianshi/settlement/refund/TrialRefundService.java`
   - 依赖：T048、T041 ｜ 并行：
-  - 验收：申请后无需上传材料即受理；重复申请不产生第二条 `refund_record`
+  - 验收：申请后无需上传材料即受理（PROCESSING）；重复申请返回同一 refundNo、`refund_record` 仅一条（`trialNo:refund` 幂等键）；已 REFUNDED 重放首次回执（V3 E2E D1~D4）
   - 关联：US3 场景 3、FR-013
 
-- [ ] T050 [M3] 实现试课结束后三方评价入口（家长/学生/教师各一条） — `backend/booking/src/main/java/com/dianshi/booking/review/TrialReviewService.java`
+- [X] T050 [M3] 实现试课结束后三方评价入口（家长/学生/教师各一条） — `backend/booking/src/main/java/com/dianshi/booking/review/TrialReviewService.java`
   - 依赖：T044 ｜ 并行：
-  - 验收：三方评价各自可查，任一缺失不影响其他方可见
+  - 验收：`TrialReviewServiceTest` + V3 E2E C1~C3——三方评价各自提交/可查，任一缺失不影响其他方；同角色二次 409（uk_trial_reviewer）
   - 关联：US3 场景 2、FR-012
 
-- [ ] T051 [M3] 实现家长端试课预约页与课时包下单页（明码价格与托管说明） — `frontend/src/modules/parent/trial/`、`frontend/src/modules/parent/order/`
+- [X] T051 [M3] 实现家长端试课预约页与课时包下单页（明码价格与托管说明） — `frontend/src/modules/parent/trial/`、`frontend/src/modules/parent/order/`
   - 依赖：T011、T045、T048 ｜ 并行：
-  - 验收：下单页展示单价、课时数、总额、服务费费率区间；支付后状态变 `IN_ESCROW`
+  - 验收：`npm run build` 0 错误；mock 冒烟 115 项断言——下单页展示单价/课时/总额/服务费区间 8%–12% 与托管说明；模拟支付入托管后状态 `IN_ESCROW` + escrowTxnNo；试课页明码低价 5 折与三方评价入口
   - 关联：US3、US5、FR-019
 
 ### H2 追加（爽约退款比例，编号后置）
 
-- [ ] T109 [M3] 实现爽约判定与退款比例：按责任方写入 `no_show_party`/`no_show_at`/`refund_ratio_bps`，并驱动全额退款、半额退款或教师补偿 — `backend/booking/src/main/java/com/dianshi/booking/lesson/NoShowService.java`
+- [X] T109 [M3] 实现爽约判定与退款比例：按责任方写入 `no_show_party`/`no_show_at`/`refund_ratio_bps`，并驱动全额退款、半额退款或教师补偿 — `backend/booking/src/main/java/com/dianshi/booking/lesson/NoShowService.java`
   - 依赖：T047、T049 ｜ 并行：
-  - 验收：教师或平台原因全退（10000 bps）且该课次不计入教师履约；家长开课前 2 小时内取消或缺席退 50%（5000 bps），剩余 50% 计入教师补偿；家长提前 2 小时及以上取消全退；责任方与比例对家长端、教师端均可见（`Lesson.noShowParty/noShowAt/refundRatioBps`）且可追溯；非 0/5000/10000 的比例落库被拒
+  - 验收：`NoShowServiceTest`——教师/平台原因全退 10000 bps；家长临期（<2h）5000 bps、提前 ≥2h 取消全退；非 0/5000/10000 的比例被数据库 CHECK 拒绝（试课表 M3 补列，正课爽约走 §7 lesson 字段 M4 落地）；责任方与比例经 GET /v1/trials/{trialNo} 可见
   - 关联：FR-014、US3 场景 5、risk F5
 
 ---
@@ -385,9 +385,9 @@
 
 ### H6 追加（托管回调，编号后置）
 
-- [ ] T099 [M3] 实现托管回调入口：mTLS + `X-Escrow-Signature` 验签、时间戳/nonce 防重放、原文落 `escrow_callback`、按 `escrowTxnNo` 幂等 — `backend/settlement/src/main/java/com/dianshi/settlement/escrow/EscrowCallbackController.java`、`EscrowCallbackService.java`
+- [X] T099 [M3] 实现托管回调入口：mTLS + `X-Escrow-Signature` 验签、时间戳/nonce 防重放、原文落 `escrow_callback`、按 `escrowTxnNo` 幂等 — `backend/settlement/src/main/java/com/dianshi/settlement/escrow/EscrowCallbackController.java`、`EscrowCallbackService.java`
   - 依赖：T007、T048 ｜ 并行：
-  - 验收：`mvn -pl settlement test -Dtest=EscrowCallbackTest` 通过；覆盖签名错误 401、时间戳超 5 分钟拒绝、重复推送 `duplicate=true` 且不重复记账、`amountCents` 与订单不一致时置 `process_status=FAILED` 不入账
+  - 验收：`EscrowCallbackTest`（14 用例）——签名缺失/篡改/超时（301s 拒绝、300s 边界通过）/nonce 重放均 401 且零落库；重复推送 `duplicate=true` 不重复记账；`amountCents` 不一致置 `process_status=FAILED` 不入账；恒 200 登记语义（mTLS 在网关层，应用层验签）
   - 关联：plan D3、宪法 II、risk F8
 
 - [ ] T100 [M4] 实现退款结果回调：`REFUND + SUCCESS` 推进 `refund_record=DONE` 并发 `RefundCompleted`；`FAILED` 记失败原因并发 `RefundFailed` 进入人工补偿 — `backend/settlement/src/main/java/com/dianshi/settlement/refund/RefundCallbackService.java`

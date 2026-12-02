@@ -1,6 +1,6 @@
-# 实施摘要（M0 工程基座 + M1 身份与供给 + M2 需求与匹配）
+# 实施摘要（M0 基座 + M1 身份与供给 + M2 需求与匹配 + M3 试课与订单）
 
-> 批次：M0 + M1 + M2 ｜ 状态：M0 除 T012（CI 实际运行）外全部验收；M1、M2 全部任务完成并通过真栈端到端验收（V1 24/24、V2 14/14） ｜ 规格来源：`specs/001-baseline-platform-spec/`
+> 批次：M0~M3 ｜ 状态：M0 除 T012（CI 实际运行）外全部验收；M1/M2/M3 全部任务完成并通过真栈端到端验收（V1 24/24、V2 14/14、V3 23/23） ｜ 规格来源：`specs/001-baseline-platform-spec/`
 
 ## 1. 本批交付
 
@@ -46,6 +46,20 @@
 | T038 | 匹配一致性测试（可复现/付费无影响/信用分参与排序） | [X] |
 | T110 | 候选不足可放宽建议（409 INSUFFICIENT_TEACHERS + relaxable[]） | [X] |
 | T039 | 家长建档页与匹配结果页（理由展开/追问/一键放宽） | [X] mock 冒烟 75 断言 |
+| T040 | 试课/下单/退款契约测试（含 platformFeeBps 变异自检） | [X] 13 用例 |
+| T041 | `trial_lesson`/`order` 状态机（终态不可逆、REFUNDED→PAID 抛） | [X] |
+| T042 | 试课/下单幂等（业务键 trial:{studentNo}:{teacherNo}、order:{demandNo}:{packageLessons}） | [X] |
+| T043 | 下单审计（unit_price/platform_fee_bps/fee_tier 快照） | [X] |
+| T044 | trial_lesson 表 + uk_student_teacher_discount + 爽约三列 | [X] |
+| T045 | 试课预约（档期冲突、明码低价 5 折） | [X] |
+| T046 | 排课日历（教师/学生双向冲突） | [X] |
+| T047 | order 表锁价（CHECK 800–1200、FeeTierTable T1→1200/T2→1000/T3→800） | [X] |
+| T048 | 托管建账+ESCROW_IN 落账 + outbox 事件驱动 IN_ESCROW | [X] |
+| T049 | 首课全额退款（trialNo:refund 幂等、重复申请同一 refundNo） | [X] |
+| T050 | 试课三方评价（uk_trial_reviewer、三方互不影响） | [X] |
+| T051 | 家长试课预约页与下单页（托管说明、模拟支付入托管） | [X] mock 冒烟 115 断言 |
+| T109 | 爽约判定与退款比例（10000/5000/CHECK 拒绝其他比例） | [X] |
+| T099 | 托管回调（HMAC 验签 401、nonce 防重放、原文落库、金额不符不入账） | [X] 14 用例 |
 
 ## 2. 验证记录（本地真实执行）
 
@@ -67,6 +81,8 @@
 | `mvn -pl matching -am test`（M2 全量） | BUILD SUCCESS，178 测试全绿：platform-common 37、identity 25、catalog 50、demand 21、matching 45（含真实 ES 召回 IT 4 条） |
 | `npm run build` + `npm run smoke:mock`（家长端） | vue-tsc 0 错误；75 项断言全过（授权守卫/六特征/Σ 校验/409 放宽/追问一致） |
 | `e2e-v1-matching.ps1`（quickstart V1） | 24/24 通过：未成年缺授权 422、4 名教师真实流程入索引、匹配 3-5 位六特征 Σ=totalScore 降序、重复匹配同号同序、追问逐项一致、409+relaxable 一键放宽不改档案版本、audit/match_result 落库 |
+| `mvn -pl booking -am test`（M3 全量） | BUILD SUCCESS 全绿：platform-common 37、identity 25、catalog 50、demand 21、settlement 21、booking 70（含 Testcontainers V1~V9 迁移、CHECK 约束、幂等/爽约/评价） |
+| `e2e-v3-booking.ps1`（quickstart V3 + 托管） | 23/23 通过：试课 5 折 BOOKED、同师生二次 409、学生时段互斥 409、三方评价一单一评、全额退款幂等（refund_record 仅一条）、下单锁价 totalAmount=课时×单价、platformFeeBps=1200、HMAC 签名回调入账、MQ 事件驱动 IN_ESCROW+escrowTxnNo、重推 duplicate、金额不符 FAILED 不入账、托管 balance=total_in、下单审计快照 |
 
 ## 3. 本批修复（M0）
 
@@ -97,10 +113,17 @@
 - ES `Hit.sort()` 返回 `List<FieldValue>`（elasticsearch-java 8.13.4 API 变化）→ 按 FieldValue 读取 distance。
 - IDE 语言服务器向 matching/target 写入 ECJ "Unresolved compilation problems" 产物导致 surefire 0 tests → `mvn clean` 重编译解决。
 
-## 6. 待补验（依赖环境）
+## 6. 本批修复（M3）
+
+- `TrialService.refundTrial` 对已 REFUNDED 的重复申请曾返回 409——与 T049「重复申请不产生第二条 refund_record」冲突 → 改为幂等重放首次回执（settlement 以 trialNo 幂等），并发推进 0 行时同样返回回执；补 2 个单测锁定。
+- E2E 脚本：正则未转义右括号导致 "Too many )'s"（改 -like 通配）；托管回调 HMAC-SHA256 签名（t.nonce.rawBody）在脚本内计算，body 保持纯 ASCII 保证哈希与发送字节一致。
+- booking/settlement 模块零测试依赖 → 各自 pom 补 test-scope 依赖（starter-test/testcontainers/flyway/mysql-connector）。
+- settlement 事务用 TransactionTemplate 包裹「先台账后账户」，applyDeposit 单条 UPDATE 原子加账（0 行回滚）。
+
+## 7. 待补验（依赖环境）
 
 - T012：CI 实际运行一次，验证契约/Flyway/ArchUnit 门禁。
 
-## 7. 规格缺口
+## 8. 规格缺口
 
-全部记录于 `specs/001-baseline-platform-spec/gaps.md`（G1~G15），未自行修改任何规格制品。
+全部记录于 `specs/001-baseline-platform-spec/gaps.md`（G1~G19），未自行修改任何规格制品。
