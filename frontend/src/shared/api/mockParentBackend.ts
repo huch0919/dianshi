@@ -11,6 +11,14 @@
  *   SIMILAR_EFFECT 1000 / CREDIT 1500 bps），Σcontribution === totalScore
  * - 候选 <3 位 → 409（契约 Error 结构 + insufficientReason + relaxable 放宽建议）
  * - explain：从匹配快照读回，与首次展示逐项一致
+ * - 试课 bookTrial：同一师生仅一次（二次 409 试课优惠已使用），价格=教师单价×50%；
+ *   与师生任一侧已有 BOOKED 试课时间重叠 → 409 时段冲突
+ * - 试课评价 reviewTrial：GUARDIAN/STUDENT/TEACHER 各一条，同角色二次 409
+ * - 退款 refundTrial：202 受理（PROCESSING）→ mock 立即置 DONE 并将试课置 REFUNDED
+ * - 订单 createOrder：platformFeeBps=1200，totalAmount=课时×单价；
+ *   expectedUnitPrice 与教师明码单价不符 → 409 价格已变化
+ * - 托管入账 simulateEscrowDeposit：CREATED 订单 → IN_ESCROW + escrowTxnNo
+ *   （真实端由支付回调触发，mock 供「模拟支付入托管」按钮与冒烟脚本使用）
  * - dev 开关：approveTeacher（激活停用教师）/ reset（恢复预置数据）
  */
 import type { components } from './generated/parent'
@@ -23,6 +31,14 @@ type MatchReason = components['schemas']['MatchReason']
 type MatchResponse = components['schemas']['MatchResponse']
 type Explanation = components['schemas']['Explanation']
 type RelaxableCondition = components['schemas']['RelaxableCondition']
+type Trial = components['schemas']['Trial']
+type ReviewCreate = components['schemas']['ReviewCreate']
+type Review = components['schemas']['Review']
+type Refund = components['schemas']['Refund']
+type Order = components['schemas']['Order']
+type OrderDetail = components['schemas']['OrderDetail']
+type LessonMode = components['schemas']['LessonMode']
+type ReviewerRole = ReviewCreate['reviewerRole']
 
 export type DemandMode = DemandCreate['mode']
 export type GradeBand = DemandCreate['gradeBand']
@@ -80,10 +96,81 @@ export interface MockMatchSnapshot {
   candidates: Candidate[]
 }
 
+/** bookTrial 请求体（契约 POST /v1/trials 内联 schema 的宽松入参形态） */
+export interface MockTrialBooking {
+  demandNo?: string
+  teacherNo?: string
+  matchNo?: string
+  startAt?: string
+  endAt?: string
+  mode?: string
+}
+
+/** 试课评价请求体（契约 ReviewCreate 的宽松入参形态） */
+export interface MockReviewBody {
+  reviewerRole?: string
+  scores?: Partial<Record<'clarity' | 'patience' | 'effectiveness' | 'punctuality', unknown>>
+  content?: string
+  proxyByGuardian?: boolean
+}
+
+export interface MockTrialReviewRecord {
+  reviewNo: string
+  reviewerRole: ReviewerRole
+  weightBps: number
+  proxyFlag: boolean
+  createdAt: string
+}
+
+export interface MockTrialRecord {
+  trialNo: string
+  demandNo: string
+  teacherNo: string
+  matchNo: string | null
+  status: NonNullable<Trial['status']>
+  price: number
+  startAt: string
+  endAt: string
+  mode: LessonMode
+  reviews: MockTrialReviewRecord[]
+}
+
+/** createOrder 请求体（契约 POST /v1/orders 内联 schema 的宽松入参形态） */
+export interface MockOrderBody {
+  demandNo?: string
+  teacherNo?: string
+  packageLessons?: unknown
+  expectedUnitPrice?: unknown
+}
+
+export interface MockOrderRecord {
+  orderNo: string
+  demandNo: string
+  teacherNo: string
+  status: NonNullable<Order['status']>
+  packageLessons: number
+  unitPrice: number
+  totalAmount: number
+  platformFeeBps: number
+  escrowTxnNo: string | null
+  createdAt: string
+}
+
+export interface MockRefundRecord {
+  refundNo: string
+  trialNo: string
+  amount: number
+  status: NonNullable<Refund['status']>
+  expectedArrivalDays: number
+}
+
 export interface MockParentSnapshot {
   teachers: MockTeacher[]
   demands: MockDemand[]
   matches: MockMatchSnapshot[]
+  trials: MockTrialRecord[]
+  orders: MockOrderRecord[]
+  refunds: MockRefundRecord[]
 }
 
 export interface DevTokenResponse {
@@ -137,6 +224,15 @@ const FEATURE_WEIGHTS = {
 const DEFAULT_SEARCH_RADIUS = 5000
 
 const MINOR_GRADE_BANDS: GradeBand[] = ['PRIMARY', 'JUNIOR']
+
+/** 试课价 = 教师明码单价 × 50%（首课半价，明码低价） */
+const TRIAL_DISCOUNT_RATE = 0.5
+/** 平台服务费率（bps），当前档位 1200（契约区间 800–1200） */
+const PLATFORM_FEE_BPS = 1200
+/** 退款承诺到账工作日数（契约默认 3） */
+const REFUND_ARRIVAL_DAYS = 3
+/** 三方评价权重（bps）：家长 4000 / 学生 3000 / 教师 3000 */
+const REVIEW_WEIGHT_BPS: Record<ReviewerRole, number> = { GUARDIAN: 4000, STUDENT: 3000, TEACHER: 3000 }
 
 const INITIAL_TEACHERS: MockTeacher[] = [
   {
@@ -315,9 +411,17 @@ export class MockParentBackend {
   private teachers: MockTeacher[] = INITIAL_TEACHERS.map((t) => ({ ...t, availableSlots: t.availableSlots.map((s) => ({ ...s })), styleTags: [...t.styleTags], subjectCodes: [...t.subjectCodes] }))
   private demands: MockDemand[] = []
   private matches: MockMatchSnapshot[] = []
+  private trials: MockTrialRecord[] = []
+  private orders: MockOrderRecord[] = []
+  private refunds: MockRefundRecord[] = []
   private demandSeq = 0
   private matchSeq = 0
   private tokenSeq = 0
+  private trialSeq = 0
+  private reviewSeq = 0
+  private refundSeq = 0
+  private orderSeq = 0
+  private escrowSeq = 0
 
   private nextDemandNo(): string {
     this.demandSeq += 1
@@ -327,6 +431,31 @@ export class MockParentBackend {
   private nextMatchNo(): string {
     this.matchSeq += 1
     return `M2026${String(this.matchSeq).padStart(6, '0')}`
+  }
+
+  private nextTrialNo(): string {
+    this.trialSeq += 1
+    return `TR2026${String(this.trialSeq).padStart(6, '0')}`
+  }
+
+  private nextReviewNo(): string {
+    this.reviewSeq += 1
+    return `RV2026${String(this.reviewSeq).padStart(6, '0')}`
+  }
+
+  private nextRefundNo(): string {
+    this.refundSeq += 1
+    return `RF2026${String(this.refundSeq).padStart(6, '0')}`
+  }
+
+  private nextOrderNo(): string {
+    this.orderSeq += 1
+    return `O2026${String(this.orderSeq).padStart(6, '0')}`
+  }
+
+  private nextEscrowTxnNo(): string {
+    this.escrowSeq += 1
+    return `ESC2026${String(this.escrowSeq).padStart(6, '0')}`
   }
 
   private nextConsentRef(): string {
@@ -772,6 +901,260 @@ export class MockParentBackend {
     return { status: 200, body: { code: 0, message: 'OK', data: explanation } }
   }
 
+  /** 参数校验：startAt/endAt 需为合法时间且开始早于结束，返回错误信息，通过返回空串 */
+  private validateTrialTime(startAt: unknown, endAt: unknown): string {
+    const startMs = Date.parse(typeof startAt === 'string' ? startAt : '')
+    const endMs = Date.parse(typeof endAt === 'string' ? endAt : '')
+    if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
+      return '参数校验失败：startAt/endAt 需为 ISO datetime（如 2026-12-10T18:00:00）'
+    }
+    if (startMs >= endMs) {
+      return '参数校验失败：试课开始时间需早于结束时间'
+    }
+    return ''
+  }
+
+  /** 预约试课：同一师生仅享一次低价试课（price=教师单价×50%）；时段与该教师已有试课重叠 → 409 */
+  bookTrial(body: MockTrialBooking | undefined): MockParentResponse {
+    const booking = body ?? {}
+    if (typeof booking.demandNo !== 'string' || !booking.demandNo.trim()) {
+      return { status: 422, body: { code: 42200, message: '参数校验失败：demandNo 为必填', data: null } }
+    }
+    if (typeof booking.teacherNo !== 'string' || !booking.teacherNo.trim()) {
+      return { status: 422, body: { code: 42200, message: '参数校验失败：teacherNo 为必填', data: null } }
+    }
+    if (booking.mode !== 'ONLINE' && booking.mode !== 'OFFLINE') {
+      return { status: 422, body: { code: 42200, message: '参数校验失败：mode 取值需为 ONLINE 或 OFFLINE', data: null } }
+    }
+    const invalidTime = this.validateTrialTime(booking.startAt, booking.endAt)
+    if (invalidTime) {
+      return { status: 422, body: { code: 42200, message: invalidTime, data: null } }
+    }
+    if (!this.demands.some((d) => d.demandNo === booking.demandNo)) {
+      return { status: 404, body: { code: 40400, message: '需求档案不存在', data: null } }
+    }
+    const teacher = this.teachers.find((t) => t.teacherNo === booking.teacherNo)
+    if (!teacher) {
+      return { status: 404, body: { code: 40400, message: '教师不存在', data: null } }
+    }
+    const used = this.trials.find((t) => t.demandNo === booking.demandNo && t.teacherNo === booking.teacherNo)
+    if (used) {
+      return {
+        status: 409,
+        body: { code: 'TRIAL_OFFER_USED', message: '试课优惠已使用：同一师生仅可享一次低价试课', data: null }
+      }
+    }
+    const startMs = Date.parse(booking.startAt as string)
+    const endMs = Date.parse(booking.endAt as string)
+    const conflict = this.trials.find(
+      (t) =>
+        t.status === 'BOOKED' &&
+        Date.parse(t.startAt) < endMs &&
+        startMs < Date.parse(t.endAt) &&
+        (t.teacherNo === booking.teacherNo || t.demandNo === booking.demandNo)
+    )
+    if (conflict) {
+      return {
+        status: 409,
+        body: {
+          code: 'TRIAL_SLOT_CONFLICT',
+          message: `时段冲突：所选时段与已有试课（${conflict.trialNo}）重叠，请更换时段`,
+          data: null
+        }
+      }
+    }
+    const trial: MockTrialRecord = {
+      trialNo: this.nextTrialNo(),
+      demandNo: booking.demandNo,
+      teacherNo: booking.teacherNo,
+      matchNo: typeof booking.matchNo === 'string' && booking.matchNo ? booking.matchNo : null,
+      status: 'BOOKED',
+      price: Math.round(teacher.unitPrice * TRIAL_DISCOUNT_RATE),
+      startAt: booking.startAt as string,
+      endAt: booking.endAt as string,
+      mode: booking.mode,
+      reviews: []
+    }
+    this.trials.push(trial)
+    const data: Trial = {
+      trialNo: trial.trialNo,
+      status: 'BOOKED',
+      price: trial.price,
+      startAt: trial.startAt,
+      endAt: trial.endAt
+    }
+    return { status: 201, body: { code: 0, message: 'OK', data } }
+  }
+
+  /** 试课三方评价：GUARDIAN/STUDENT/TEACHER 各一条；同角色二次 409 */
+  reviewTrial(trialNo: string, body: MockReviewBody | undefined): MockParentResponse {
+    const trial = this.trials.find((t) => t.trialNo === trialNo)
+    if (!trial) {
+      return { status: 404, body: { code: 40400, message: '试课记录不存在', data: null } }
+    }
+    const review = body ?? {}
+    const role = review.reviewerRole
+    if (role !== 'GUARDIAN' && role !== 'STUDENT' && role !== 'TEACHER') {
+      return { status: 422, body: { code: 42200, message: '参数校验失败：reviewerRole 取值需为 GUARDIAN/STUDENT/TEACHER', data: null } }
+    }
+    const scores = review.scores ?? {}
+    const dims = ['clarity', 'patience', 'effectiveness', 'punctuality'] as const
+    for (const dim of dims) {
+      const value = scores[dim]
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 5) {
+        return { status: 422, body: { code: 42200, message: `参数校验失败：评分 ${dim} 需为 1–5 整数`, data: null } }
+      }
+    }
+    if (review.content !== undefined && (typeof review.content !== 'string' || review.content.length > 1000)) {
+      return { status: 422, body: { code: 42200, message: '参数校验失败：评价内容 content 不可超过 1000 字', data: null } }
+    }
+    if (trial.reviews.some((r) => r.reviewerRole === role)) {
+      return {
+        status: 409,
+        body: { code: 'REVIEW_ALREADY_SUBMITTED', message: '该角色已提交过本次试课评价', data: null }
+      }
+    }
+    const record: MockTrialReviewRecord = {
+      reviewNo: this.nextReviewNo(),
+      reviewerRole: role,
+      weightBps: REVIEW_WEIGHT_BPS[role],
+      proxyFlag: role === 'STUDENT' && review.proxyByGuardian === true,
+      createdAt: new Date().toISOString()
+    }
+    trial.reviews.push(record)
+    const data: Review = {
+      reviewNo: record.reviewNo,
+      reviewerRole: record.reviewerRole,
+      weightBps: record.weightBps,
+      proxyFlag: record.proxyFlag,
+      createdAt: record.createdAt
+    }
+    return { status: 201, body: { code: 0, message: 'OK', data } }
+  }
+
+  /** 首课不满意全额退款：202 受理（PROCESSING）→ mock 立即置 DONE，试课置 REFUNDED */
+  refundTrial(trialNo: string): MockParentResponse {
+    const trial = this.trials.find((t) => t.trialNo === trialNo)
+    if (!trial) {
+      return { status: 404, body: { code: 40400, message: '试课记录不存在', data: null } }
+    }
+    if (trial.status === 'REFUNDED') {
+      return { status: 409, body: { code: 40900, message: '该试课已退款，不可重复申请', data: null } }
+    }
+    const refundNo = this.nextRefundNo()
+    const record: MockRefundRecord = {
+      refundNo,
+      trialNo,
+      amount: trial.price,
+      status: 'PROCESSING',
+      expectedArrivalDays: REFUND_ARRIVAL_DAYS
+    }
+    this.refunds.push(record)
+    trial.status = 'REFUNDED'
+    record.status = 'DONE' // mock 立即到账完成（真实端 3 个工作日内原路退回）
+    const data: Refund = {
+      refundNo,
+      amount: record.amount,
+      status: 'PROCESSING',
+      expectedArrivalDays: REFUND_ARRIVAL_DAYS
+    }
+    return { status: 202, body: { code: 0, message: '退款受理', data } }
+  }
+
+  private toOrderPayload(order: MockOrderRecord): Order {
+    return {
+      orderNo: order.orderNo,
+      status: order.status,
+      packageLessons: order.packageLessons,
+      unitPrice: order.unitPrice,
+      totalAmount: order.totalAmount,
+      platformFeeBps: order.platformFeeBps,
+      escrowTxnNo: order.escrowTxnNo
+    }
+  }
+
+  /** 购买课时包：资金进入第三方托管；expectedUnitPrice 与教师明码单价不符 → 409 价格已变化 */
+  createOrder(body: MockOrderBody | undefined): MockParentResponse {
+    const create = body ?? {}
+    if (typeof create.demandNo !== 'string' || !create.demandNo.trim()) {
+      return { status: 422, body: { code: 42200, message: '参数校验失败：demandNo 为必填', data: null } }
+    }
+    if (typeof create.teacherNo !== 'string' || !create.teacherNo.trim()) {
+      return { status: 422, body: { code: 42200, message: '参数校验失败：teacherNo 为必填', data: null } }
+    }
+    const lessons = create.packageLessons
+    if (typeof lessons !== 'number' || !Number.isInteger(lessons) || lessons < 1 || lessons > 200) {
+      return { status: 422, body: { code: 42200, message: '参数校验失败：packageLessons 需为 1–200 的整数', data: null } }
+    }
+    if (!this.demands.some((d) => d.demandNo === create.demandNo)) {
+      return { status: 404, body: { code: 40400, message: '需求档案不存在', data: null } }
+    }
+    const teacher = this.teachers.find((t) => t.teacherNo === create.teacherNo)
+    if (!teacher) {
+      return { status: 404, body: { code: 40400, message: '教师不存在', data: null } }
+    }
+    if (
+      typeof create.expectedUnitPrice === 'number' &&
+      create.expectedUnitPrice !== teacher.unitPrice
+    ) {
+      return {
+        status: 409,
+        body: {
+          code: 'PRICE_CHANGED',
+          message: `价格已变化：教师当前明码单价为 ${teacher.unitPrice} 分/课时，请刷新后重新下单`,
+          data: null
+        }
+      }
+    }
+    const order: MockOrderRecord = {
+      orderNo: this.nextOrderNo(),
+      demandNo: create.demandNo,
+      teacherNo: create.teacherNo,
+      status: 'CREATED',
+      packageLessons: lessons,
+      unitPrice: teacher.unitPrice,
+      totalAmount: lessons * teacher.unitPrice,
+      platformFeeBps: PLATFORM_FEE_BPS,
+      escrowTxnNo: null,
+      createdAt: new Date().toISOString()
+    }
+    this.orders.push(order)
+    return { status: 201, body: { code: 0, message: 'OK', data: this.toOrderPayload(order) } }
+  }
+
+  /** 查看订单、课次与托管余额（mock 课次尚未排课，返回空列表） */
+  getOrder(orderNo: string): MockParentResponse {
+    const order = this.orders.find((o) => o.orderNo === orderNo)
+    if (!order) {
+      return { status: 404, body: { code: 40400, message: '订单不存在', data: null } }
+    }
+    const data: OrderDetail = {
+      ...this.toOrderPayload(order),
+      consumedLessons: 0,
+      remainingLessons: order.packageLessons,
+      pendingArbitrationLessons: 0,
+      lessons: []
+    }
+    return { status: 200, body: { code: 0, message: 'OK', data } }
+  }
+
+  /**
+   * dev 开关：模拟「支付成功 → 托管入账回调」（真实端由后端支付回调触发）。
+   * CREATED 订单 → IN_ESCROW + escrowTxnNo；课时费进入第三方托管账户，按消课确认 T+1 结算给教师。
+   */
+  simulateEscrowDeposit(orderNo: string): MockParentResponse {
+    const order = this.orders.find((o) => o.orderNo === orderNo)
+    if (!order) {
+      return { status: 404, body: { code: 40400, message: '订单不存在', data: null } }
+    }
+    if (order.status !== 'CREATED') {
+      return { status: 409, body: { code: 40900, message: `订单状态为 ${order.status}，不支持托管入账`, data: null } }
+    }
+    order.status = 'IN_ESCROW'
+    order.escrowTxnNo = this.nextEscrowTxnNo()
+    return { status: 200, body: { code: 0, message: '托管入账成功', data: this.toOrderPayload(order) } }
+  }
+
   issueDevToken(body: { username?: string; role?: string } | undefined): MockParentResponse {
     this.tokenSeq += 1
     const username = body?.username?.trim() || 'guardian-dev'
@@ -802,6 +1185,24 @@ export class MockParentBackend {
     if (method === 'POST' && explainMatch) {
       return this.explain(decodeURIComponent(explainMatch[1]), decodeURIComponent(explainMatch[2]))
     }
+    if (method === 'POST' && path === '/v1/trials') {
+      return this.bookTrial(body as MockTrialBooking | undefined)
+    }
+    const reviewMatch = /^\/v1\/trials\/([^/]+)\/reviews$/.exec(path)
+    if (method === 'POST' && reviewMatch) {
+      return this.reviewTrial(decodeURIComponent(reviewMatch[1]), body as MockReviewBody | undefined)
+    }
+    const trialRefundMatch = /^\/v1\/trials\/([^/]+)\/refund$/.exec(path)
+    if (method === 'POST' && trialRefundMatch) {
+      return this.refundTrial(decodeURIComponent(trialRefundMatch[1]))
+    }
+    if (method === 'POST' && path === '/v1/orders') {
+      return this.createOrder(body as MockOrderBody | undefined)
+    }
+    const orderMatch = /^\/v1\/orders\/([^/]+)$/.exec(path)
+    if (method === 'GET' && orderMatch) {
+      return this.getOrder(decodeURIComponent(orderMatch[1]))
+    }
     return { status: 404, body: { code: 40400, message: `mock 未实现: ${method} ${path}`, data: null } }
   }
 
@@ -809,7 +1210,10 @@ export class MockParentBackend {
     return {
       teachers: this.teachers.map((t) => ({ ...t, availableSlots: t.availableSlots.map((s) => ({ ...s })), styleTags: [...t.styleTags], subjectCodes: [...t.subjectCodes] })),
       demands: this.demands.map((d) => ({ ...d, timeSlots: d.timeSlots.map((s) => ({ ...s })) })),
-      matches: this.matches.map((m) => ({ ...m, candidates: m.candidates.map((c) => ({ ...c, reasons: c.reasons.map((r) => ({ ...r })) })) }))
+      matches: this.matches.map((m) => ({ ...m, candidates: m.candidates.map((c) => ({ ...c, reasons: c.reasons.map((r) => ({ ...r })) })) })),
+      trials: this.trials.map((t) => ({ ...t, reviews: t.reviews.map((r) => ({ ...r })) })),
+      orders: this.orders.map((o) => ({ ...o })),
+      refunds: this.refunds.map((r) => ({ ...r }))
     }
   }
 
@@ -821,13 +1225,21 @@ export class MockParentBackend {
     }
   }
 
-  /** dev 开关：清空需求与匹配快照，恢复预置教师 */
+  /** dev 开关：清空需求、匹配、试课与订单，恢复预置教师 */
   reset(): void {
     this.teachers = INITIAL_TEACHERS.map((t) => ({ ...t, availableSlots: t.availableSlots.map((s) => ({ ...s })), styleTags: [...t.styleTags], subjectCodes: [...t.subjectCodes] }))
     this.demands = []
     this.matches = []
+    this.trials = []
+    this.orders = []
+    this.refunds = []
     this.demandSeq = 0
     this.matchSeq = 0
+    this.trialSeq = 0
+    this.reviewSeq = 0
+    this.refundSeq = 0
+    this.orderSeq = 0
+    this.escrowSeq = 0
   }
 }
 
@@ -840,6 +1252,11 @@ export function handleMockRequest(method: string, path: string, body?: unknown):
 /** dev 开关：激活停用教师 */
 export function mockApproveTeacher(teacherNo: string): void {
   mockBackend.approveTeacher(teacherNo)
+}
+
+/** dev 开关：模拟支付成功后的托管入账回调（真实端由后端支付回调触发） */
+export function mockSimulateEscrowDeposit(orderNo: string): MockParentResponse {
+  return mockBackend.simulateEscrowDeposit(orderNo)
 }
 
 /** dev 开关：重置家长端 mock（需求/匹配清空、教师恢复预置状态） */

@@ -287,6 +287,37 @@ onMounted(async () => {
         {{ expanded.has(candidate.teacherNo) ? '收起理由' : '为什么推荐他' }}
       </button>
 
+      <!-- 试课 / 下单入口：携带需求与教师明码单价 -->
+      <div class="entry-row">
+        <RouterLink
+          class="link-button"
+          :to="{
+            path: '/parent/trial',
+            query: {
+              demandNo,
+              teacherNo: candidate.teacherNo,
+              unitPrice: String(candidate.unitPrice ?? 0),
+              matchNo: match?.matchNo ?? ''
+            }
+          }"
+        >
+          预约试课（首课 5 折）
+        </RouterLink>
+        <RouterLink
+          class="link-button ghost-link"
+          :to="{
+            path: '/parent/order',
+            query: {
+              demandNo,
+              teacherNo: candidate.teacherNo,
+              unitPrice: String(candidate.unitPrice ?? 0)
+            }
+          }"
+        >
+          购买课时包
+        </RouterLink>
+      </div>
+
       <!-- 理由明细：六特征逐项 -->
       <div v-if="expanded.has(candidate.teacherNo)" class="reason-panel">
         <p v-if="explainState[candidate.teacherNo]?.loading" class="muted">追问中…</p>
@@ -388,6 +419,21 @@ onMounted(async () => {
 }
 .sum-check {
   margin: 8px 0 0;
+}
+.entry-row {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #d0d3d9;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.entry-row .link-button {
+  margin-left: 0;
+}
+.ghost-link {
+  background: #fff !important;
+  color: #165dff !important;
 }
 .insufficient-area {
   border-color: #f0a020;

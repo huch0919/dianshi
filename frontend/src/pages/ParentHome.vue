@@ -17,7 +17,14 @@ const modules: ModuleItem[] = [
       { label: '匹配结果', to: '/parent/matching' }
     ]
   },
-  { name: '试课与下单', status: 'M3 接入' },
+  {
+    name: '试课与下单',
+    status: 'M3 已接入',
+    links: [
+      { label: '预约试课', to: '/parent/trial' },
+      { label: '购买课时包', to: '/parent/order' }
+    ]
+  },
   { name: '消课与评价', status: 'M4 接入' },
   { name: '数据导出', status: 'M6 接入' }
 ]

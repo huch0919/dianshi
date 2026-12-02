@@ -3,8 +3,8 @@
  * /v1/demands、/v1/matches 需 GUARDIAN token：进入家长端页面时若无 token，
  * 自动调用 dev 发 token 接口换取并存储。
  */
-import type { components } from './generated/parent'
-import { apiPost, apiPut, getToken, setToken } from './http'
+import type { components, operations } from './generated/parent'
+import { apiGet, apiPost, apiPut, getToken, setToken } from './http'
 
 export type DemandCreate = components['schemas']['DemandCreate']
 export type Demand = components['schemas']['Demand']
@@ -13,6 +13,18 @@ export type Candidate = components['schemas']['Candidate']
 export type MatchReason = components['schemas']['MatchReason']
 export type Explanation = components['schemas']['Explanation']
 export type RelaxableCondition = components['schemas']['RelaxableCondition']
+export type Trial = components['schemas']['Trial']
+export type ReviewCreate = components['schemas']['ReviewCreate']
+export type Review = components['schemas']['Review']
+export type Refund = components['schemas']['Refund']
+export type Order = components['schemas']['Order']
+export type OrderDetail = components['schemas']['OrderDetail']
+export type LessonMode = components['schemas']['LessonMode']
+
+/** bookTrial 请求体：契约 POST /v1/trials 内联 schema */
+export type TrialBooking = operations['bookTrial']['requestBody']['content']['application/json']
+/** createOrder 请求体：契约 POST /v1/orders 内联 schema */
+export type OrderCreate = operations['createOrder']['requestBody']['content']['application/json']
 
 /**
  * relaxOverrides：契约未定义的「一键放宽」扩展请求参数（T110/T039，真实后端与 mock 按约定支持）。
@@ -59,6 +71,31 @@ export function explainRecommendation(matchNo: string, teacherNo: string): Promi
   return apiPost<Explanation>(
     `/v1/matches/${encodeURIComponent(matchNo)}/teachers/${encodeURIComponent(teacherNo)}/explain`
   )
+}
+
+/** POST /v1/trials：预约低价试课（同一师生仅享一次）；409 时段冲突或试课优惠已使用 */
+export function bookTrial(body: TrialBooking): Promise<Trial> {
+  return apiPost<Trial>('/v1/trials', body)
+}
+
+/** POST /v1/trials/{trialNo}/reviews：试课三方评价（家长/学生/教师各一条）；同角色二次 409 */
+export function reviewTrial(trialNo: string, body: ReviewCreate): Promise<Review> {
+  return apiPost<Review>(`/v1/trials/${encodeURIComponent(trialNo)}/reviews`, body)
+}
+
+/** POST /v1/trials/{trialNo}/refund：首课不满意全额退款；202 受理，3 个工作日内原路退回 */
+export function refundTrial(trialNo: string): Promise<Refund> {
+  return apiPost<Refund>(`/v1/trials/${encodeURIComponent(trialNo)}/refund`)
+}
+
+/** POST /v1/orders：购买课时包（资金进入第三方托管）；409 价格已变化 */
+export function createOrder(body: OrderCreate): Promise<Order> {
+  return apiPost<Order>('/v1/orders', body)
+}
+
+/** GET /v1/orders/{orderNo}：查看订单、课次与托管余额 */
+export function getOrder(orderNo: string): Promise<OrderDetail> {
+  return apiGet<OrderDetail>(`/v1/orders/${encodeURIComponent(orderNo)}`)
 }
 
 export interface DevToken {

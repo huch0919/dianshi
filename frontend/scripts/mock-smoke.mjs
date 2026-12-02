@@ -4,6 +4,10 @@
  * - 教师端：提交 → PENDING →（dev 开关 approve）→ APPROVED，以及 REJECTED / EXPIRED / 409 守卫 / 状态映射
  * - 家长端：未成年人授权守卫（422/42200）→ 建档版本（updateDemand version+1）→ 匹配六特征打分
  *   （Σcontribution=totalScore）→ 追问与首次一致 → 候选不足 409 + 放宽建议 → 一键放宽重匹配
+ * - 试课与订单域：bookTrial（201 半价 → 同师生二次 409 试课优惠已使用 → 时段重叠 409）→
+ *   三方评价（三角色各一条、同角色二次 409）→ refundTrial（202 Refund → mock 立即 DONE）→
+ *   createOrder（CREATED、totalAmount=课时×单价、platformFeeBps∈[800,1200] → simulateEscrowDeposit
+ *   IN_ESCROW + escrowTxnNo；expectedUnitPrice 不符 409）
  * 运行：npm run smoke:mock
  */
 import { build } from 'esbuild'
@@ -325,6 +329,176 @@ assertEq(
   snapshotAfterReset.teachers.find((t) => t.teacherNo === 'T20260004').status,
   'SUSPENDED'
 )
+
+console.log('== 试课与订单域（mockParentBackend） ==')
+
+// 试课域前置：重新建档（reset 后教师恢复预置，T20260001 明码单价 30000 分）
+const trialDemand = parent.handleMockRequest('POST', '/v1/demands', {
+  studentNo: '小点',
+  gradeBand: 'JUNIOR',
+  weakSubjects: ['MATH'],
+  personalityTags: ['耐心'],
+  learningGoal: '试课与下单冒烟',
+  budgetMin: 10000,
+  budgetMax: 40000,
+  timeSlots: [{ dayOfWeek: 4, startTime: '18:00', endTime: '20:00' }],
+  mode: 'ONLINE',
+  guardianConsent: { confirmed: true, policyVersion: 'POLICY-GUARDIAN-2026.11', channel: 'WEB' }
+})
+check('试课域建档 → 201', trialDemand.status === 201)
+const trialDemandNo = trialDemand.body.data.demandNo
+
+// bookTrial 成功：price = 教师单价 × 50%
+const TRIAL_START = '2026-12-10T18:00:00'
+const TRIAL_END = '2026-12-10T19:00:00'
+const teacherNoSmoke = 'T20260001'
+const bookRes = parent.handleMockRequest('POST', '/v1/trials', {
+  demandNo: trialDemandNo,
+  teacherNo: teacherNoSmoke,
+  startAt: TRIAL_START,
+  endAt: TRIAL_END,
+  mode: 'ONLINE'
+})
+check('bookTrial → 201 / status=BOOKED', bookRes.status === 201 && bookRes.body.data.status === 'BOOKED')
+const bookedTrialNo = bookRes.body.data.trialNo
+check('返回 trialNo', typeof bookedTrialNo === 'string' && bookedTrialNo.length > 0)
+assertEq('试课价 = 教师单价(30000 分) × 50%', bookRes.body.data.price, 15000)
+assertEq('startAt/endAt 回显', [bookRes.body.data.startAt, bookRes.body.data.endAt], [TRIAL_START, TRIAL_END])
+
+// 同师生二次预约 → 409 试课优惠已使用
+const bookAgain = parent.handleMockRequest('POST', '/v1/trials', {
+  demandNo: trialDemandNo,
+  teacherNo: teacherNoSmoke,
+  startAt: '2026-12-11T18:00:00',
+  endAt: '2026-12-11T19:00:00',
+  mode: 'ONLINE'
+})
+check('同师生二次预约 → 409', bookAgain.status === 409)
+check('409 message 含「试课优惠已使用」', bookAgain.body.message.includes('试课优惠已使用'))
+
+// 时段重叠（同需求换教师）→ 409 时段冲突
+const bookOverlap = parent.handleMockRequest('POST', '/v1/trials', {
+  demandNo: trialDemandNo,
+  teacherNo: 'T20260002',
+  startAt: TRIAL_START,
+  endAt: TRIAL_END,
+  mode: 'ONLINE'
+})
+check('时段重叠预约 → 409', bookOverlap.status === 409)
+check('409 message 含「时段冲突」', bookOverlap.body.message.includes('时段冲突'))
+
+// 非重叠时段换教师可正常预约（验证冲突判定不受误伤）→ 201
+const bookOtherSlot = parent.handleMockRequest('POST', '/v1/trials', {
+  demandNo: trialDemandNo,
+  teacherNo: 'T20260002',
+  startAt: '2026-12-11T18:00:00',
+  endAt: '2026-12-11T19:00:00',
+  mode: 'ONLINE'
+})
+check('不同师生非重叠时段预约 → 201', bookOtherSlot.status === 201)
+
+// 三方评价：GUARDIAN/STUDENT/TEACHER 各一条；学生家长代评 → proxyFlag=true
+const smokeRoles = [
+  { role: 'GUARDIAN', expectedWeight: 4000, proxy: undefined, expectedProxyFlag: false },
+  { role: 'STUDENT', expectedWeight: 3000, proxy: true, expectedProxyFlag: true },
+  { role: 'TEACHER', expectedWeight: 3000, proxy: undefined, expectedProxyFlag: false }
+]
+for (const item of smokeRoles) {
+  const reviewRes = parent.handleMockRequest(
+    'POST',
+    `/v1/trials/${bookedTrialNo}/reviews`,
+    {
+      reviewerRole: item.role,
+      scores: { clarity: 5, patience: 4, effectiveness: 5, punctuality: 3 },
+      content: `${item.role}试课反馈`,
+      proxyByGuardian: item.proxy
+    }
+  )
+  check(
+    `${item.role} 评价 → 201 / 权重 ${item.expectedWeight}bps / proxyFlag=${item.expectedProxyFlag}`,
+    reviewRes.status === 201 &&
+      reviewRes.body.data.reviewerRole === item.role &&
+      reviewRes.body.data.weightBps === item.expectedWeight &&
+      reviewRes.body.data.proxyFlag === item.expectedProxyFlag
+  )
+  check(`${item.role} 评价返回 reviewNo`, typeof reviewRes.body.data.reviewNo === 'string' && reviewRes.body.data.reviewNo.length > 0)
+}
+const reviewDup = parent.handleMockRequest('POST', `/v1/trials/${bookedTrialNo}/reviews`, {
+  reviewerRole: 'GUARDIAN',
+  scores: { clarity: 5, patience: 5, effectiveness: 5, punctuality: 5 }
+})
+check('同角色二次评价 → 409', reviewDup.status === 409)
+check('409 message 含「已提交」', reviewDup.body.message.includes('已提交'))
+const reviewBadScore = parent.handleMockRequest('POST', `/v1/trials/${bookedTrialNo}/reviews`, {
+  reviewerRole: 'GUARDIAN',
+  scores: { clarity: 6, patience: 5, effectiveness: 5, punctuality: 5 }
+})
+check('评分越界（clarity=6）→ 422', reviewBadScore.status === 422 && reviewBadScore.body.code === 42200)
+
+// refundTrial：202 受理（PROCESSING）→ mock 立即 DONE + 试课置 REFUNDED
+const refundRes = parent.handleMockRequest('POST', `/v1/trials/${bookedTrialNo}/refund`)
+check('refundTrial → 202', refundRes.status === 202)
+check('Refund 返回 refundNo / amount=试课价 / PROCESSING / 预计到账 3 天',
+  typeof refundRes.body.data.refundNo === 'string' &&
+  refundRes.body.data.amount === 15000 &&
+  refundRes.body.data.status === 'PROCESSING' &&
+  refundRes.body.data.expectedArrivalDays === 3
+)
+const snapshotAfterRefund = parent.mockParentSnapshot()
+const refundedTrial = snapshotAfterRefund.trials.find((t) => t.trialNo === bookedTrialNo)
+assertEq('mock 立即置试课状态 = REFUNDED', refundedTrial.status, 'REFUNDED')
+const refundRecord = snapshotAfterRefund.refunds.find((r) => r.trialNo === bookedTrialNo)
+assertEq('mock 立即置退款状态 = DONE', refundRecord.status, 'DONE')
+const refundDup = parent.handleMockRequest('POST', `/v1/trials/${bookedTrialNo}/refund`)
+check('重复退款 → 409', refundDup.status === 409)
+
+// createOrder：CREATED / totalAmount = 课时 × 单价 / platformFeeBps ∈ [800, 1200]
+const orderRes = parent.handleMockRequest('POST', '/v1/orders', {
+  demandNo: trialDemandNo,
+  teacherNo: teacherNoSmoke,
+  packageLessons: 10,
+  expectedUnitPrice: 30000
+})
+check('createOrder → 201 / status=CREATED', orderRes.status === 201 && orderRes.body.data.status === 'CREATED')
+const orderData = orderRes.body.data
+const orderNo = orderData.orderNo
+check('返回 orderNo', typeof orderNo === 'string' && orderNo.length > 0)
+assertEq('unitPrice = 教师明码单价', orderData.unitPrice, 30000)
+assertEq('totalAmount = 课时 × 单价（10×30000）', orderData.totalAmount, 300000)
+check(
+  'platformFeeBps ∈ [800, 1200]',
+  orderData.platformFeeBps >= 800 && orderData.platformFeeBps <= 1200
+)
+assertEq('escrowTxnNo 初始为 null', orderData.escrowTxnNo, null)
+
+// getOrder：OrderDetail 含课次与托管余额
+const orderDetailRes = parent.handleMockRequest('GET', `/v1/orders/${orderNo}`)
+check('getOrder → 200', orderDetailRes.status === 200)
+assertEq('OrderDetail.remainingLessons = packageLessons', orderDetailRes.body.data.remainingLessons, 10)
+check(
+  'OrderDetail.lessons 为空数组（尚未排课）',
+  Array.isArray(orderDetailRes.body.data.lessons) && orderDetailRes.body.data.lessons.length === 0
+)
+
+// expectedUnitPrice 与明码单价不符 → 409 价格已变化
+const orderPriceChanged = parent.handleMockRequest('POST', '/v1/orders', {
+  demandNo: trialDemandNo,
+  teacherNo: 'T20260003',
+  packageLessons: 10,
+  expectedUnitPrice: 99999
+})
+check('expectedUnitPrice 不符 → 409', orderPriceChanged.status === 409)
+check('409 message 含「价格已变化」', orderPriceChanged.body.message.includes('价格已变化'))
+
+// simulateEscrowDeposit：CREATED → IN_ESCROW + escrowTxnNo
+const escrowRes = parent.mockSimulateEscrowDeposit(orderNo)
+check('simulateEscrowDeposit → 200 / IN_ESCROW', escrowRes.status === 200 && escrowRes.body.data.status === 'IN_ESCROW')
+check('escrowTxnNo 已生成', typeof escrowRes.body.data.escrowTxnNo === 'string' && escrowRes.body.data.escrowTxnNo.length > 0)
+const orderAfterEscrow = parent.handleMockRequest('GET', `/v1/orders/${orderNo}`)
+assertEq('getOrder 回读状态 = IN_ESCROW', orderAfterEscrow.body.data.status, 'IN_ESCROW')
+assertEq('getOrder 回读托管流水号一致', orderAfterEscrow.body.data.escrowTxnNo, escrowRes.body.data.escrowTxnNo)
+const escrowAgain = parent.mockSimulateEscrowDeposit(orderNo)
+check('重复托管入账 → 409', escrowAgain.status === 409)
 
 rmSync(outDir, { recursive: true, force: true })
 
