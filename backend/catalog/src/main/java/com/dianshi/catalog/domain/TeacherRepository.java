@@ -129,6 +129,13 @@ public class TeacherRepository {
         return first(ids);
     }
 
+    /** 追加只读查询（T056 完课归属校验需按当前账号定位 teacher 主键）。 */
+    public Optional<Long> findIdByAccountId(long accountId) {
+        List<Long> ids = jdbcTemplate.query(
+                "SELECT id FROM teacher WHERE account_id = ?", (rs, rowNum) -> rs.getLong("id"), accountId);
+        return first(ids);
+    }
+
     public Optional<Teacher> findByAccountId(long accountId) {
         return first(jdbcTemplate.query(TEACHER_SELECT + " WHERE account_id = ?", this::mapTeacher, accountId));
     }

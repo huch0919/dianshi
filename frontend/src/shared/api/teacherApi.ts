@@ -9,6 +9,8 @@ export type ApplicationCreate = components['schemas']['ApplicationCreate']
 export type Application = components['schemas']['Application']
 export type TeacherProfile = components['schemas']['TeacherProfile']
 export type TeacherProfileUpdate = components['schemas']['TeacherProfileUpdate']
+export type TeacherLesson = components['schemas']['TeacherLesson']
+export type EarningsPage = components['schemas']['EarningsPage']
 
 export interface DevToken {
   token: string
@@ -34,6 +36,16 @@ export function getProfile(): Promise<TeacherProfile> {
 /** PUT /v1/teacher/profile：更新风格标签、可授课时段、授课半径与单价（非 APPROVED 返回 409/40900） */
 export function updateProfile(body: TeacherProfileUpdate): Promise<TeacherProfile> {
   return apiPut<TeacherProfile>('/v1/teacher/profile', body)
+}
+
+/** GET /v1/teacher/lessons：查看课次列表（含待确认截止时间与爽约标记，未成年人信息脱敏） */
+export function listTeacherLessons(): Promise<TeacherLesson[]> {
+  return apiGet<TeacherLesson[]>('/v1/teacher/lessons')
+}
+
+/** GET /v1/teacher/earnings：收入明细（按课次结算台账，gross / platformFee / net 三项分列） */
+export function listEarnings(): Promise<EarningsPage> {
+  return apiGet<EarningsPage>('/v1/teacher/earnings')
 }
 
 /** POST /v1/auth/token：开发联调用 token 发放，成功后写入 localStorage */

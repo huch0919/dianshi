@@ -30,4 +30,27 @@ public interface SettlementPort {
      */
     record RefundTicket(String refundNo, long amount, String status) {
     }
+
+    /**
+     * 未消课部分退款申请（T061）。booking 以订单快照计算可退金额（剩余课时 × unit_price，
+     * 待仲裁课次金额不返还），settlement 以 {@code orderNo:refund} 为幂等键创建 refund_record
+     * （状态 PROCESSING），实际退款结果由托管方 refund-callback 异步驱动（T100）。
+     */
+    RefundTicket requestPartialRefund(String orderNo, long amountCents, String reasonCode);
+
+    /**
+     * 教师收入明细查询（T063 / 契约 GET /v1/teacher/earnings）。
+     * settlement 不读业务库，booking 先按 teacher 定位自己的订单号集合再经本端口取资金行。
+     */
+    java.util.List<EarningLine> listEarnings(java.util.Collection<String> orderNos);
+
+    /** 台账收入行：gross = 课时金额，platformFee = 服务费，net = 教师到手（均为分）。 */
+    record EarningLine(String ledgerNo,
+                       String orderNo,
+                       String lessonNo,
+                       long grossAmount,
+                       long platformFee,
+                       long netAmount,
+                       java.time.Instant settledAt) {
+    }
 }

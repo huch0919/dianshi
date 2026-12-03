@@ -106,6 +106,12 @@ public class OrderRepository {
                 escrowTxnNo, orderNo);
     }
 
+    /** 追加查询（T063 教师收入：教师名下全部订单，资金行经 settlement 端口取得）。 */
+    public List<Order> listByTeacher(long teacherId) {
+        return jdbcTemplate.query(
+                SELECT_SQL + " WHERE teacher_id = ? ORDER BY created_at DESC", ROW_MAPPER, teacherId);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private static Timestamp toTimestamp(Instant instant) {

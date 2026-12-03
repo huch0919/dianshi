@@ -54,6 +54,7 @@ class OrderServiceTest {
     private OrderRepository orderRepository;
     private SettlementPort settlementPort;
     private IdempotencyEngine idempotencyEngine;
+    private LessonScheduler lessonScheduler;
     private OrderService service;
 
     private OrderCreateCommand cmd;
@@ -66,8 +67,9 @@ class OrderServiceTest {
         orderRepository = mock(OrderRepository.class);
         settlementPort = mock(SettlementPort.class);
         idempotencyEngine = mock(IdempotencyEngine.class);
+        lessonScheduler = mock(LessonScheduler.class);
         service = new OrderService(demandRepository, studentRepository, teacherRepository,
-                orderRepository, settlementPort, idempotencyEngine, new ObjectMapper());
+                orderRepository, settlementPort, idempotencyEngine, new ObjectMapper(), lessonScheduler);
         stubHappyPath();
         stubIdempotencyEngine();
         cmd = new OrderCreateCommand("D1", "T1", 20, null);
@@ -152,11 +154,15 @@ class OrderServiceTest {
 
     @Test
     void markEscrowDepositedAdvancesCreatedToInEscrowAndPersistsTxn() {
+        when(orderRepository.updateStatus("O1", OrderStates.PAID, OrderStates.IN_ESCROW)).thenReturn(1);
+
         service.markEscrowDeposited("O1", "TXN-9");
 
         verify(orderRepository).updateStatus("O1", OrderStates.CREATED, OrderStates.PAID);
         verify(orderRepository).updateStatus("O1", OrderStates.PAID, OrderStates.IN_ESCROW);
         verify(orderRepository).updateEscrowTxnNo("O1", "TXN-9");
+        // T054（booking 半）：IN_ESCROW 推进成功后触发自动排课
+        verify(lessonScheduler).scheduleForOrder("O1");
     }
 
     @Test
@@ -166,10 +172,11 @@ class OrderServiceTest {
         service.markEscrowDeposited("O1", "TXN-9");
         service.markEscrowDeposited("O1", "TXN-9");
 
-        // 0 行幂等跳过不抛错，escrow_txn_no 仍每次回填
+        // 0 行幂等跳过不抛错，escrow_txn_no 仍每次回填；IN_ESCROW 未推进成功不触发排课
         verify(orderRepository, times(2)).updateStatus("O1", OrderStates.CREATED, OrderStates.PAID);
         verify(orderRepository, times(2)).updateStatus("O1", OrderStates.PAID, OrderStates.IN_ESCROW);
         verify(orderRepository, times(2)).updateEscrowTxnNo("O1", "TXN-9");
+        verify(lessonScheduler, never()).scheduleForOrder(anyString());
     }
 
     // ---------------------------------------------------------------- 参数与归属校验

@@ -19,12 +19,16 @@ export type Review = components['schemas']['Review']
 export type Refund = components['schemas']['Refund']
 export type Order = components['schemas']['Order']
 export type OrderDetail = components['schemas']['OrderDetail']
+export type Lesson = components['schemas']['Lesson']
 export type LessonMode = components['schemas']['LessonMode']
 
 /** bookTrial 请求体：契约 POST /v1/trials 内联 schema */
 export type TrialBooking = operations['bookTrial']['requestBody']['content']['application/json']
 /** createOrder 请求体：契约 POST /v1/orders 内联 schema */
 export type OrderCreate = operations['createOrder']['requestBody']['content']['application/json']
+/** requestOrderRefund 请求体：契约 POST /v1/orders/{orderNo}/refunds 内联 schema */
+export type OrderRefundCreate =
+  operations['requestRefund']['requestBody']['content']['application/json']
 
 /**
  * relaxOverrides：契约未定义的「一键放宽」扩展请求参数（T110/T039，真实后端与 mock 按约定支持）。
@@ -96,6 +100,30 @@ export function createOrder(body: OrderCreate): Promise<Order> {
 /** GET /v1/orders/{orderNo}：查看订单、课次与托管余额 */
 export function getOrder(orderNo: string): Promise<OrderDetail> {
   return apiGet<OrderDetail>(`/v1/orders/${encodeURIComponent(orderNo)}`)
+}
+
+/** GET /v1/orders/{orderNo}：订单详情页数据源（消课进度 + 课次列表），与 getOrder 同路径 */
+export function getOrderDetail(orderNo: string): Promise<OrderDetail> {
+  return apiGet<OrderDetail>(`/v1/orders/${encodeURIComponent(orderNo)}`)
+}
+
+/**
+ * POST /v1/orders/{orderNo}/lessons/{lessonNo}/confirm：确认消课（结算唯一触发来源）。
+ * 202 受理并按 confirmed 结果 T+1 异步结算；409 课次状态不允许确认（如未完课 / 已进入待仲裁）；
+ * 重复确认幂等：mock 返回首次确认结果，状态不再变化。
+ */
+export function confirmLesson(orderNo: string, lessonNo: string): Promise<Lesson> {
+  return apiPost<Lesson>(
+    `/v1/orders/${encodeURIComponent(orderNo)}/lessons/${encodeURIComponent(lessonNo)}/confirm`
+  )
+}
+
+/**
+ * POST /v1/orders/{orderNo}/refunds：申请退费（仅未消课部分，consumed 部分不退）。
+ * 202 受理返回 Refund{refundNo, amount, expectedArrivalDays}，3 个工作日内原路退回。
+ */
+export function requestOrderRefund(orderNo: string, body: OrderRefundCreate): Promise<Refund> {
+  return apiPost<Refund>(`/v1/orders/${encodeURIComponent(orderNo)}/refunds`, body)
 }
 
 export interface DevToken {

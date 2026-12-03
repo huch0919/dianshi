@@ -56,6 +56,7 @@ public class OrderService {
     private final SettlementPort settlementPort;
     private final IdempotencyEngine idempotencyEngine;
     private final ObjectMapper objectMapper;
+    private final LessonScheduler lessonScheduler;
 
     public OrderService(DemandProfileRepository demandRepository,
                         StudentProfileRepository studentRepository,
@@ -63,7 +64,8 @@ public class OrderService {
                         OrderRepository orderRepository,
                         SettlementPort settlementPort,
                         IdempotencyEngine idempotencyEngine,
-                        ObjectMapper objectMapper) {
+                        ObjectMapper objectMapper,
+                        LessonScheduler lessonScheduler) {
         this.demandRepository = demandRepository;
         this.studentRepository = studentRepository;
         this.teacherRepository = teacherRepository;
@@ -71,6 +73,7 @@ public class OrderService {
         this.settlementPort = settlementPort;
         this.idempotencyEngine = idempotencyEngine;
         this.objectMapper = objectMapper;
+        this.lessonScheduler = lessonScheduler;
     }
 
     /** 下单（契约 POST /v1/orders，201）：校验 → 锁价 → 幂等落库 → 托管建账。 */
@@ -111,11 +114,17 @@ public class OrderService {
      * 托管入账推进（T048 下半段，供 EscrowEventListener 调用）：
      * CREATED→PAID→IN_ESCROW 连续推进（白名单边），任一步 0 行（已推进/终态）幂等跳过；
      * escrow_txn_no 每次回填。IN_ESCROW 之后重复收事件不变（幂等）。
+     * <p>
+     * IN_ESCROW 推进成功后触发 T054（booking 半）自动排课：按订单 package_lessons 生成
+     * seq 1..N 课次（{@link LessonScheduler} 内部先查已有，重复事件零写入）。
      */
     public void markEscrowDeposited(String orderNo, String escrowTxnNo) {
         orderRepository.updateStatus(orderNo, OrderStates.CREATED, OrderStates.PAID);
-        orderRepository.updateStatus(orderNo, OrderStates.PAID, OrderStates.IN_ESCROW);
+        int rows = orderRepository.updateStatus(orderNo, OrderStates.PAID, OrderStates.IN_ESCROW);
         orderRepository.updateEscrowTxnNo(orderNo, escrowTxnNo);
+        if (rows > 0) {
+            lessonScheduler.scheduleForOrder(orderNo);
+        }
     }
 
     /** 订单详情（契约 GET 实现超集）：归属校验后返回成交快照与托管流水。 */

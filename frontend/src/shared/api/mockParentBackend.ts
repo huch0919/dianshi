@@ -18,10 +18,19 @@
  * - 订单 createOrder：platformFeeBps=1200，totalAmount=课时×单价；
  *   expectedUnitPrice 与教师明码单价不符 → 409 价格已变化
  * - 托管入账 simulateEscrowDeposit：CREATED 订单 → IN_ESCROW + escrowTxnNo
- *   （真实端由支付回调触发，mock 供「模拟支付入托管」按钮与冒烟脚本使用）
+ *   （真实端由支付回调触发，mock 供「模拟支付入托管」按钮与冒烟脚本使用），
+ *   入账成功后自动排课生成 N 节课次（SCHEDULED，seq 1..N，确认截止 = 上课时间 +48h）
+ * - 消课域（T063）：finishLesson（dev 开关，教师完课 → PENDING_CONFIRM）→
+ *   confirmLesson（PENDING_CONFIRM → CONFIRMED，重复确认幂等返回首次结果，非待确认 409）→
+ *   requestOrderRefund（剩余课时×单价计算 amount，consumed 不退；202 PROCESSING → mock 立即 DONE
+ *   → 订单 REFUNDED，未消课课次置 CANCELED）
+ * - 教师侧读接口 listTeacherLessons / listEarnings（GET /v1/teacher/lessons、/v1/teacher/earnings，
+ *   数据取自本端订单与课次内存态，由 mockTeacherBackend 委托调用；台账按已 CONFIRMED/SETTLED
+ *   课次生成：gross=unitPrice、platformFee=unitPrice×12%、net=差额、settledAt=确认时间）
  * - dev 开关：approveTeacher（激活停用教师）/ reset（恢复预置数据）
  */
 import type { components } from './generated/parent'
+import type { components as teacherComponents } from './generated/teacher'
 import { ALL_WEEK_WIDE } from '../../modules/parent/matching/relax'
 
 type DemandCreate = components['schemas']['DemandCreate']
@@ -37,8 +46,12 @@ type Review = components['schemas']['Review']
 type Refund = components['schemas']['Refund']
 type Order = components['schemas']['Order']
 type OrderDetail = components['schemas']['OrderDetail']
+type Lesson = components['schemas']['Lesson']
 type LessonMode = components['schemas']['LessonMode']
+type TeacherLesson = teacherComponents['schemas']['TeacherLesson']
+type EarningsPage = teacherComponents['schemas']['EarningsPage']
 type ReviewerRole = ReviewCreate['reviewerRole']
+type LessonStatus = NonNullable<Lesson['status']>
 
 export type DemandMode = DemandCreate['mode']
 export type GradeBand = DemandCreate['gradeBand']
@@ -156,12 +169,37 @@ export interface MockOrderRecord {
   createdAt: string
 }
 
+/** 订单课次记录（消课域内存态；noShow/仲裁字段 mock 暂不触发，保持 null） */
+export interface MockLessonRecord {
+  lessonNo: string
+  orderNo: string
+  seqNo: number
+  status: LessonStatus
+  /** Format: date-time */
+  scheduledStart: string
+  /** Format: date-time */
+  scheduledEnd: string
+  /** Format: date-time：家长确认截止（超时未确认转待仲裁） */
+  confirmDeadline: string
+  /** 确认消课时间；作为教师收入台账的 settledAt */
+  confirmedAt: string | null
+}
+
 export interface MockRefundRecord {
   refundNo: string
-  trialNo: string
+  /** 试课退款关联的试课编号（与 orderNo 二选一） */
+  trialNo?: string
+  /** 订单退费关联的订单编号（与 trialNo 二选一） */
+  orderNo?: string
   amount: number
   status: NonNullable<Refund['status']>
   expectedArrivalDays: number
+}
+
+/** requestOrderRefund 请求体（契约 POST /v1/orders/{orderNo}/refunds 内联 schema 的宽松入参形态） */
+export interface MockOrderRefundBody {
+  reasonCode?: string
+  note?: string
 }
 
 export interface MockParentSnapshot {
@@ -170,6 +208,7 @@ export interface MockParentSnapshot {
   matches: MockMatchSnapshot[]
   trials: MockTrialRecord[]
   orders: MockOrderRecord[]
+  lessons: MockLessonRecord[]
   refunds: MockRefundRecord[]
 }
 
@@ -233,6 +272,20 @@ const PLATFORM_FEE_BPS = 1200
 const REFUND_ARRIVAL_DAYS = 3
 /** 三方评价权重（bps）：家长 4000 / 学生 3000 / 教师 3000 */
 const REVIEW_WEIGHT_BPS: Record<ReviewerRole, number> = { GUARDIAN: 4000, STUDENT: 3000, TEACHER: 3000 }
+
+/** 消课确认截止窗口：完课/排课 48 小时内未确认转仲裁（契约语义） */
+const CONFIRM_WINDOW_MS = 48 * 60 * 60 * 1000
+/** 单节课时长（毫秒），mock 按 1 小时排课 */
+const LESSON_DURATION_MS = 60 * 60 * 1000
+/** 相邻课次排课间隔（毫秒），mock 按每天 1 节顺序排 */
+const LESSON_INTERVAL_MS = 24 * 60 * 60 * 1000
+/** 仍可消课/退费的「活跃」课次状态 */
+const ACTIVE_LESSON_STATUSES: LessonStatus[] = ['SCHEDULED', 'STARTED', 'FINISHED', 'PENDING_CONFIRM']
+/** 视为已消课（计入 consumedLessons 与教师台账）的状态 */
+const CONSUMED_LESSON_STATUSES: LessonStatus[] = ['CONFIRMED', 'SETTLED']
+/** requestRefund 契约 reasonCode 枚举 */
+const REFUND_REASON_CODES = ['SWITCH_TEACHER', 'SCHEDULE_CONFLICT', 'EFFECT', 'OTHER'] as const
+type RefundReasonCode = (typeof REFUND_REASON_CODES)[number]
 
 const INITIAL_TEACHERS: MockTeacher[] = [
   {
@@ -413,6 +466,7 @@ export class MockParentBackend {
   private matches: MockMatchSnapshot[] = []
   private trials: MockTrialRecord[] = []
   private orders: MockOrderRecord[] = []
+  private lessons: MockLessonRecord[] = []
   private refunds: MockRefundRecord[] = []
   private demandSeq = 0
   private matchSeq = 0
@@ -422,6 +476,7 @@ export class MockParentBackend {
   private refundSeq = 0
   private orderSeq = 0
   private escrowSeq = 0
+  private lessonSeq = 0
 
   private nextDemandNo(): string {
     this.demandSeq += 1
@@ -456,6 +511,11 @@ export class MockParentBackend {
   private nextEscrowTxnNo(): string {
     this.escrowSeq += 1
     return `ESC2026${String(this.escrowSeq).padStart(6, '0')}`
+  }
+
+  private nextLessonNo(): string {
+    this.lessonSeq += 1
+    return `L2026${String(this.lessonSeq).padStart(6, '0')}`
   }
 
   private nextConsentRef(): string {
@@ -1122,18 +1182,235 @@ export class MockParentBackend {
     return { status: 201, body: { code: 0, message: 'OK', data: this.toOrderPayload(order) } }
   }
 
-  /** 查看订单、课次与托管余额（mock 课次尚未排课，返回空列表） */
+  private toLessonPayload(lesson: MockLessonRecord): Lesson {
+    return {
+      lessonNo: lesson.lessonNo,
+      seqNo: lesson.seqNo,
+      status: lesson.status,
+      scheduledStart: lesson.scheduledStart,
+      confirmDeadline: lesson.confirmDeadline,
+      noShowParty: null,
+      noShowAt: null,
+      refundRatioBps: null
+    }
+  }
+
+  /** 托管入账后自动排课：生成 packageLessons 节 SCHEDULED 课次（seq 1..N，每日 1 节，确认截止 = 上课 +48h） */
+  private generateLessons(order: MockOrderRecord): void {
+    const nowMs = Date.now()
+    for (let seq = 1; seq <= order.packageLessons; seq += 1) {
+      const startMs = nowMs + seq * LESSON_INTERVAL_MS
+      this.lessons.push({
+        lessonNo: this.nextLessonNo(),
+        orderNo: order.orderNo,
+        seqNo: seq,
+        status: 'SCHEDULED',
+        scheduledStart: new Date(startMs).toISOString(),
+        scheduledEnd: new Date(startMs + LESSON_DURATION_MS).toISOString(),
+        confirmDeadline: new Date(startMs + CONFIRM_WINDOW_MS).toISOString(),
+        confirmedAt: null
+      })
+    }
+  }
+
+  /** 剩余可消课课时：未排课订单 = packageLessons；已排课按活跃状态课次计数（已消/仲裁/取消不计） */
+  private remainingLessonsOf(order: MockOrderRecord, orderLessons: MockLessonRecord[]): number {
+    if (orderLessons.length === 0) {
+      return order.packageLessons
+    }
+    return orderLessons.filter((l) => ACTIVE_LESSON_STATUSES.includes(l.status)).length
+  }
+
+  /** 查看订单、课次与托管余额（消课进度：已消课 / 待仲裁 / 剩余） */
   getOrder(orderNo: string): MockParentResponse {
     const order = this.orders.find((o) => o.orderNo === orderNo)
     if (!order) {
       return { status: 404, body: { code: 40400, message: '订单不存在', data: null } }
     }
+    const orderLessons = this.lessons
+      .filter((l) => l.orderNo === orderNo)
+      .sort((a, b) => a.seqNo - b.seqNo)
     const data: OrderDetail = {
       ...this.toOrderPayload(order),
-      consumedLessons: 0,
-      remainingLessons: order.packageLessons,
-      pendingArbitrationLessons: 0,
-      lessons: []
+      consumedLessons: orderLessons.filter((l) => CONSUMED_LESSON_STATUSES.includes(l.status)).length,
+      remainingLessons: this.remainingLessonsOf(order, orderLessons),
+      pendingArbitrationLessons: orderLessons.filter((l) => l.status === 'PENDING_ARBITRATION').length,
+      lessons: orderLessons.map((l) => this.toLessonPayload(l))
+    }
+    return { status: 200, body: { code: 0, message: 'OK', data } }
+  }
+
+  /**
+   * 确认消课（结算唯一触发来源）：
+   * - PENDING_CONFIRM → CONFIRMED，202 返回 Lesson，consumed+1、订单转 PARTIALLY_CONSUMED/COMPLETED
+   * - 已确认（CONFIRMED/SETTLED）重复确认幂等：返回首次结果（同一 Lesson、状态不变）
+   * - 其余状态（未完课 / 待仲裁 / 已取消）→ 409 状态不允许确认
+   */
+  confirmLesson(orderNo: string, lessonNo: string): MockParentResponse {
+    const order = this.orders.find((o) => o.orderNo === orderNo)
+    if (!order) {
+      return { status: 404, body: { code: 40400, message: '订单不存在', data: null } }
+    }
+    const lesson = this.lessons.find((l) => l.orderNo === orderNo && l.lessonNo === lessonNo)
+    if (!lesson) {
+      return { status: 404, body: { code: 40400, message: '课次不存在', data: null } }
+    }
+    if (CONSUMED_LESSON_STATUSES.includes(lesson.status)) {
+      return {
+        status: 202,
+        body: { code: 0, message: '课次已确认（幂等返回首次结果，状态不变）', data: this.toLessonPayload(lesson) }
+      }
+    }
+    if (lesson.status !== 'PENDING_CONFIRM') {
+      return {
+        status: 409,
+        body: {
+          code: 40900,
+          message: `课次状态为 ${lesson.status}，不允许确认消课（需教师完课进入待确认后操作）`,
+          data: null
+        }
+      }
+    }
+    lesson.status = 'CONFIRMED'
+    lesson.confirmedAt = new Date().toISOString()
+    const orderLessons = this.lessons.filter((l) => l.orderNo === orderNo)
+    const remaining = this.remainingLessonsOf(order, orderLessons)
+    order.status = remaining === 0 ? 'COMPLETED' : 'PARTIALLY_CONSUMED'
+    return {
+      status: 202,
+      body: { code: 0, message: '确认消课受理，平台 T+1 按消课课时结算给教师', data: this.toLessonPayload(lesson) }
+    }
+  }
+
+  /**
+   * 申请退费（仅未消课部分）：amount = 剩余课时 × 单价，consumed 部分不退。
+   * 202 受理（PROCESSING）→ mock 立即置 DONE，订单转 REFUNDED，未消课课次置 CANCELED。
+   */
+  requestOrderRefund(orderNo: string, body: MockOrderRefundBody | undefined): MockParentResponse {
+    const order = this.orders.find((o) => o.orderNo === orderNo)
+    if (!order) {
+      return { status: 404, body: { code: 40400, message: '订单不存在', data: null } }
+    }
+    if (!body || !REFUND_REASON_CODES.includes(body.reasonCode as RefundReasonCode)) {
+      return {
+        status: 422,
+        body: { code: 42200, message: '参数校验失败：reasonCode 取值需为 SWITCH_TEACHER/SCHEDULE_CONFLICT/EFFECT/OTHER', data: null }
+      }
+    }
+    if (order.status === 'REFUNDED') {
+      return { status: 409, body: { code: 40900, message: '订单已退款，不可重复申请', data: null } }
+    }
+    const orderLessons = this.lessons.filter((l) => l.orderNo === orderNo)
+    const remaining = this.remainingLessonsOf(order, orderLessons)
+    if (remaining === 0) {
+      return { status: 409, body: { code: 40900, message: '无可退课时：已消课部分不退', data: null } }
+    }
+    const amount = remaining * order.unitPrice
+    const refundNo = this.nextRefundNo()
+    const record: MockRefundRecord = {
+      refundNo,
+      orderNo,
+      amount,
+      status: 'PROCESSING',
+      expectedArrivalDays: REFUND_ARRIVAL_DAYS
+    }
+    this.refunds.push(record)
+    record.status = 'DONE' // mock 立即到账完成（真实端 3 个工作日内原路退回）
+    order.status = 'REFUNDED'
+    for (const lesson of orderLessons) {
+      if (ACTIVE_LESSON_STATUSES.includes(lesson.status)) {
+        lesson.status = 'CANCELED'
+      }
+    }
+    const data: Refund = {
+      refundNo,
+      amount,
+      status: 'PROCESSING',
+      expectedArrivalDays: REFUND_ARRIVAL_DAYS
+    }
+    return { status: 202, body: { code: 0, message: '退款受理（仅未消课部分）', data } }
+  }
+
+  /**
+   * dev 开关：模拟教师完课（真实端走 POST /v1/teacher/lessons/{lessonNo}/finish）。
+   * SCHEDULED → PENDING_CONFIRM，进入家长确认窗口；teacherNo 用于校验课次归属（传 null 跳过）。
+   */
+  finishLesson(teacherNo: string | null, lessonNo: string): MockParentResponse {
+    const lesson = this.lessons.find((l) => l.lessonNo === lessonNo)
+    if (!lesson) {
+      return { status: 404, body: { code: 40400, message: '课次不存在', data: null } }
+    }
+    const order = this.orders.find((o) => o.orderNo === lesson.orderNo)
+    if (teacherNo !== null && (!order || order.teacherNo !== teacherNo)) {
+      return { status: 404, body: { code: 40400, message: '课次不存在或不属于该教师', data: null } }
+    }
+    if (lesson.status !== 'SCHEDULED') {
+      return {
+        status: 409,
+        body: { code: 40900, message: `课次状态为 ${lesson.status}，不允许提交完课`, data: null }
+      }
+    }
+    lesson.status = 'PENDING_CONFIRM'
+    return {
+      status: 202,
+      body: { code: 0, message: '完课已提交，待家长确认消课（48 小时未确认转仲裁）', data: this.toTeacherLessonPayload(lesson) }
+    }
+  }
+
+  /** 教师视角课次 payload：学生昵称 + 未成年人脱敏（不返回真实姓名、学校与精确地址） */
+  private toTeacherLessonPayload(lesson: MockLessonRecord): TeacherLesson {
+    const order = this.orders.find((o) => o.orderNo === lesson.orderNo)
+    const demand = order ? this.demands.find((d) => d.demandNo === order.demandNo) : undefined
+    return {
+      lessonNo: lesson.lessonNo,
+      orderNo: lesson.orderNo,
+      status: lesson.status,
+      scheduledStart: lesson.scheduledStart,
+      scheduledEnd: lesson.scheduledEnd,
+      mode: demand?.mode === 'OFFLINE' ? 'OFFLINE' : 'ONLINE',
+      studentNickname: demand?.studentNo ?? '',
+      studentMinorFlag: demand?.minorFlag ?? false,
+      maskedFields: demand?.minorFlag ? ['studentRealName'] : [],
+      confirmDeadline: lesson.confirmDeadline,
+      noShowParty: null,
+      noShowAt: null,
+      refundRatioBps: null
+    }
+  }
+
+  /** GET /v1/teacher/lessons：教师课次列表（mock 未绑定 token 与教师，返回全部课次按上课时间排序） */
+  listTeacherLessons(): MockParentResponse {
+    const data: TeacherLesson[] = [...this.lessons]
+      .sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart) || a.seqNo - b.seqNo)
+      .map((l) => this.toTeacherLessonPayload(l))
+    return { status: 200, body: { code: 0, message: 'OK', data } }
+  }
+
+  /**
+   * GET /v1/teacher/earnings：收入明细台账。按已 CONFIRMED/SETTLED 课次生成行：
+   * gross=订单单价、platformFee=单价×平台费率(bps)、net=差额、settledAt=家长确认时间。
+   */
+  listEarnings(): MockParentResponse {
+    const settledLessons = this.lessons
+      .filter((l) => CONSUMED_LESSON_STATUSES.includes(l.status))
+      .sort((a, b) => (a.confirmedAt ?? '').localeCompare(b.confirmedAt ?? ''))
+    const items = settledLessons.map((lesson) => {
+      const order = this.orders.find((o) => o.orderNo === lesson.orderNo)
+      const grossAmount = order?.unitPrice ?? 0
+      const platformFee = Math.round((grossAmount * PLATFORM_FEE_BPS) / 10000)
+      const netAmount = grossAmount - platformFee
+      return {
+        ledgerNo: `LG${lesson.lessonNo.slice(1)}`,
+        lessonNo: lesson.lessonNo,
+        grossAmount,
+        platformFee,
+        netAmount,
+        settledAt: lesson.confirmedAt ?? lesson.scheduledStart
+      }
+    })
+    const data: EarningsPage = {
+      items,
+      periodNetTotal: items.reduce((sum, item) => sum + item.netAmount, 0)
     }
     return { status: 200, body: { code: 0, message: 'OK', data } }
   }
@@ -1152,6 +1429,7 @@ export class MockParentBackend {
     }
     order.status = 'IN_ESCROW'
     order.escrowTxnNo = this.nextEscrowTxnNo()
+    this.generateLessons(order) // 支付入托管后自动排课（真实端由排课服务生成）
     return { status: 200, body: { code: 0, message: '托管入账成功', data: this.toOrderPayload(order) } }
   }
 
@@ -1203,6 +1481,21 @@ export class MockParentBackend {
     if (method === 'GET' && orderMatch) {
       return this.getOrder(decodeURIComponent(orderMatch[1]))
     }
+    const lessonConfirmMatch = /^\/v1\/orders\/([^/]+)\/lessons\/([^/]+)\/confirm$/.exec(path)
+    if (method === 'POST' && lessonConfirmMatch) {
+      return this.confirmLesson(decodeURIComponent(lessonConfirmMatch[1]), decodeURIComponent(lessonConfirmMatch[2]))
+    }
+    const orderRefundMatch = /^\/v1\/orders\/([^/]+)\/refunds$/.exec(path)
+    if (method === 'POST' && orderRefundMatch) {
+      return this.requestOrderRefund(decodeURIComponent(orderRefundMatch[1]), body as MockOrderRefundBody | undefined)
+    }
+    // 教师侧读接口（/v1/teacher/lessons、/v1/teacher/earnings）：数据在本端，供冒烟脚本直连与教师端 mock 委托
+    if (method === 'GET' && path === '/v1/teacher/lessons') {
+      return this.listTeacherLessons()
+    }
+    if (method === 'GET' && path === '/v1/teacher/earnings') {
+      return this.listEarnings()
+    }
     return { status: 404, body: { code: 40400, message: `mock 未实现: ${method} ${path}`, data: null } }
   }
 
@@ -1213,6 +1506,7 @@ export class MockParentBackend {
       matches: this.matches.map((m) => ({ ...m, candidates: m.candidates.map((c) => ({ ...c, reasons: c.reasons.map((r) => ({ ...r })) })) })),
       trials: this.trials.map((t) => ({ ...t, reviews: t.reviews.map((r) => ({ ...r })) })),
       orders: this.orders.map((o) => ({ ...o })),
+      lessons: this.lessons.map((l) => ({ ...l })),
       refunds: this.refunds.map((r) => ({ ...r }))
     }
   }
@@ -1225,13 +1519,14 @@ export class MockParentBackend {
     }
   }
 
-  /** dev 开关：清空需求、匹配、试课与订单，恢复预置教师 */
+  /** dev 开关：清空需求、匹配、试课、订单、课次与退款，恢复预置教师 */
   reset(): void {
     this.teachers = INITIAL_TEACHERS.map((t) => ({ ...t, availableSlots: t.availableSlots.map((s) => ({ ...s })), styleTags: [...t.styleTags], subjectCodes: [...t.subjectCodes] }))
     this.demands = []
     this.matches = []
     this.trials = []
     this.orders = []
+    this.lessons = []
     this.refunds = []
     this.demandSeq = 0
     this.matchSeq = 0
@@ -1240,6 +1535,7 @@ export class MockParentBackend {
     this.refundSeq = 0
     this.orderSeq = 0
     this.escrowSeq = 0
+    this.lessonSeq = 0
   }
 }
 
@@ -1257,6 +1553,33 @@ export function mockApproveTeacher(teacherNo: string): void {
 /** dev 开关：模拟支付成功后的托管入账回调（真实端由后端支付回调触发） */
 export function mockSimulateEscrowDeposit(orderNo: string): MockParentResponse {
   return mockBackend.simulateEscrowDeposit(orderNo)
+}
+
+/**
+ * dev 开关：模拟教师完课（SCHEDULED → PENDING_CONFIRM），供页面调试按钮与冒烟脚本使用；
+ * teacherNo 用于课次归属校验，传 null 跳过（教师端 mock 委托场景）。
+ */
+export function mockFinishLesson(teacherNo: string | null, lessonNo: string): MockParentResponse {
+  return mockBackend.finishLesson(teacherNo, lessonNo)
+}
+
+/**
+ * 教师端课次与收入域分发：GET /v1/teacher/lessons、/v1/teacher/earnings 与
+ * POST /v1/teacher/lessons/{lessonNo}/finish（数据在家长端 mock 的订单/课次内存态）。
+ * 命中返回响应，未命中返回 null（由 mockTeacherBackend 委托调用，应用内共享同一单例）。
+ */
+export function handleLessonDomainRequest(method: string, path: string): MockParentResponse | null {
+  if (method === 'GET' && path === '/v1/teacher/lessons') {
+    return mockBackend.listTeacherLessons()
+  }
+  if (method === 'GET' && path === '/v1/teacher/earnings') {
+    return mockBackend.listEarnings()
+  }
+  const finishMatch = /^\/v1\/teacher\/lessons\/([^/]+)\/finish$/.exec(path)
+  if (method === 'POST' && finishMatch) {
+    return mockBackend.finishLesson(null, decodeURIComponent(finishMatch[1]))
+  }
+  return null
 }
 
 /** dev 开关：重置家长端 mock（需求/匹配清空、教师恢复预置状态） */

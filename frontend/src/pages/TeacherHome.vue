@@ -17,7 +17,11 @@ const modules: ModuleItem[] = [
     ]
   },
   { name: '接单与课表', status: 'M3 接入' },
-  { name: '收入与结算', status: 'M4 接入' },
+  {
+    name: '收入与结算',
+    status: 'M4 已接入',
+    links: [{ label: '收入明细', to: '/teacher/earnings' }]
+  },
   { name: '数据导出', status: 'M6 接入' }
 ]
 </script>

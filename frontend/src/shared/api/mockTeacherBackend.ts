@@ -1,9 +1,13 @@
 /**
  * 教师端内存 mock 后端：仅当 VITE_USE_MOCK === '1' 时由 http.ts 路由到此处。
  * 状态机：提交申请 → PENDING →（dev 开关）APPROVED / REJECTED(带原因) / EXPIRED。
+ * 课次与收入域（/v1/teacher/lessons、/v1/teacher/earnings、完课 finish）数据存于
+ * mockParentBackend 的订单/课次内存态，此处委托 handleLessonDomainRequest 处理
+ * （应用内两后端为同一单例共享状态；见 mockParentBackend.ts 消课域）。
  * 纯 TypeScript、无浏览器专属 API，可在 node 中直接运行（供冒烟脚本验证）。
  */
 import type { components } from './generated/teacher'
+import { handleLessonDomainRequest } from './mockParentBackend'
 
 type ApplicationCreate = components['schemas']['ApplicationCreate']
 type Application = components['schemas']['Application']
@@ -21,7 +25,8 @@ export interface MockApplication extends Application {
 
 export interface MockResponse {
   status: number
-  body: { code: number; message: string; traceId?: string; data: unknown }
+  /** code 允许数字业务码与字符串错误码，data 可选（课次/收入域委托家长端 mock，结构与 MockParentResponse 对齐） */
+  body: { code: number | string; message: string; traceId?: string; data?: unknown }
 }
 
 export interface MockSnapshot {
@@ -171,6 +176,11 @@ export class MockTeacherBackend {
     }
     if (method === 'PUT' && path === '/v1/teacher/profile') {
       return this.updateProfile(body as TeacherProfileUpdate | undefined)
+    }
+    // 课次与收入域委托家长端 mock（订单/课次数据所在地）
+    const lessonDomain = handleLessonDomainRequest(method, path)
+    if (lessonDomain) {
+      return lessonDomain
     }
     return { status: 404, body: { code: 40400, message: `mock 未实现: ${method} ${path}`, data: null } }
   }

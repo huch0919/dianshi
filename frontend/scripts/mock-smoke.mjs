@@ -8,6 +8,12 @@
  *   三方评价（三角色各一条、同角色二次 409）→ refundTrial（202 Refund → mock 立即 DONE）→
  *   createOrder（CREATED、totalAmount=课时×单价、platformFeeBps∈[800,1200] → simulateEscrowDeposit
  *   IN_ESCROW + escrowTxnNo；expectedUnitPrice 不符 409）
+ * - 消课域（T063）：托管入账自动排课 N 节（SCHEDULED，seq 1..N，确认截止 = 上课 +48h）→
+ *   finishLesson（dev 开关完课 → PENDING_CONFIRM）→ confirmLesson（202 CONFIRMED、
+ *   consumed=1/remaining=N-1）→ 重复确认幂等（同 Lesson 返回、状态不变）→
+ *   非 PENDING_CONFIRM 确认 409 → requestOrderRefund（amount=剩余×单价，consumed 不退 →
+ *   订单 REFUNDED、未消课置 CANCELED）→ listTeacherLessons（未成年人脱敏）→
+ *   listEarnings（台账行数 = 已确认课次、gross/fee 12%/net 三项分列、periodNetTotal=Σnet）
  * 运行：npm run smoke:mock
  */
 import { build } from 'esbuild'
@@ -499,6 +505,121 @@ assertEq('getOrder 回读状态 = IN_ESCROW', orderAfterEscrow.body.data.status,
 assertEq('getOrder 回读托管流水号一致', orderAfterEscrow.body.data.escrowTxnNo, escrowRes.body.data.escrowTxnNo)
 const escrowAgain = parent.mockSimulateEscrowDeposit(orderNo)
 check('重复托管入账 → 409', escrowAgain.status === 409)
+
+console.log('== 消课域（订单详情 / 消课确认 / 退费 / 教师收入，T063） ==')
+
+// 托管入账后自动排课：生成 N 节 SCHEDULED 课次（seq 1..N）
+const detailAfterEscrow = parent.handleMockRequest('GET', `/v1/orders/${orderNo}`)
+const lessonsAfterEscrow = detailAfterEscrow.body.data.lessons
+check('托管入账后自动生成 10 节课', Array.isArray(lessonsAfterEscrow) && lessonsAfterEscrow.length === 10)
+assertEq(
+  '课次 seqNo = 1..N',
+  lessonsAfterEscrow.map((l) => l.seqNo),
+  [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+)
+check('课次初始状态均为 SCHEDULED', lessonsAfterEscrow.every((l) => l.status === 'SCHEDULED'))
+check(
+  'lessonNo 齐全且唯一',
+  lessonsAfterEscrow.every((l) => typeof l.lessonNo === 'string' && l.lessonNo.length > 0) &&
+    new Set(lessonsAfterEscrow.map((l) => l.lessonNo)).size === 10
+)
+check(
+  'confirmDeadline = scheduledStart + 48h',
+  lessonsAfterEscrow.every(
+    (l) => Date.parse(l.confirmDeadline) - Date.parse(l.scheduledStart) === 48 * 60 * 60 * 1000
+  )
+)
+assertEq('排课后 remainingLessons = packageLessons', detailAfterEscrow.body.data.remainingLessons, 10)
+assertEq('排课后 pendingArbitrationLessons = 0', detailAfterEscrow.body.data.pendingArbitrationLessons, 0)
+
+const lesson1No = lessonsAfterEscrow[0].lessonNo
+const lesson2No = lessonsAfterEscrow[1].lessonNo
+
+// finishLesson（dev 开关）：SCHEDULED → PENDING_CONFIRM；非本教师课次 → 404
+const finishRes = parent.mockFinishLesson(teacherNoSmoke, lesson1No)
+check('finishLesson（dev 开关）→ 202 / status=PENDING_CONFIRM', finishRes.status === 202 && finishRes.body.data.status === 'PENDING_CONFIRM')
+const finishWrongTeacher = parent.mockFinishLesson('T20260002', lesson2No)
+check('非本教师课次完课 → 404', finishWrongTeacher.status === 404)
+
+// confirmLesson：PENDING_CONFIRM → CONFIRMED，consumed=1 / remaining=N-1
+const confirmRes = parent.handleMockRequest('POST', `/v1/orders/${orderNo}/lessons/${lesson1No}/confirm`)
+check('confirmLesson → 202 / status=CONFIRMED', confirmRes.status === 202 && confirmRes.body.data.status === 'CONFIRMED')
+assertEq('确认返回同一 lessonNo', confirmRes.body.data.lessonNo, lesson1No)
+const detailAfterConfirm = parent.handleMockRequest('GET', `/v1/orders/${orderNo}`)
+assertEq('确认后 consumedLessons = 1', detailAfterConfirm.body.data.consumedLessons, 1)
+assertEq('确认后 remainingLessons = N-1', detailAfterConfirm.body.data.remainingLessons, 9)
+assertEq('确认后订单状态 = PARTIALLY_CONSUMED', detailAfterConfirm.body.data.status, 'PARTIALLY_CONSUMED')
+
+// 重复确认幂等：同 Lesson 返回、状态不变
+const confirmAgain = parent.handleMockRequest('POST', `/v1/orders/${orderNo}/lessons/${lesson1No}/confirm`)
+check('重复确认 → 202 幂等受理', confirmAgain.status === 202)
+assertEq('重复确认返回同一 Lesson（lessonNo 一致）', confirmAgain.body.data.lessonNo, lesson1No)
+assertEq('重复确认状态不变（CONFIRMED）', confirmAgain.body.data.status, 'CONFIRMED')
+const detailAfterDup = parent.handleMockRequest('GET', `/v1/orders/${orderNo}`)
+assertEq('重复确认后 consumedLessons 仍 = 1', detailAfterDup.body.data.consumedLessons, 1)
+assertEq('重复确认后订单状态不变', detailAfterDup.body.data.status, 'PARTIALLY_CONSUMED')
+
+// 非 PENDING_CONFIRM 确认 → 409（SCHEDULED 未完课）
+const confirmScheduled = parent.handleMockRequest('POST', `/v1/orders/${orderNo}/lessons/${lesson2No}/confirm`)
+check('非 PENDING_CONFIRM 课次确认 → 409', confirmScheduled.status === 409)
+check('409 message 含「不允许确认」', confirmScheduled.body.message.includes('不允许确认'))
+
+// requestOrderRefund：amount = 剩余课时 × 单价（consumed 部分不退）
+const orderRefundRes = parent.handleMockRequest('POST', `/v1/orders/${orderNo}/refunds`, {
+  reasonCode: 'SCHEDULE_CONFLICT',
+  note: '时间冲突申请退费'
+})
+check('requestOrderRefund → 202 / status=PROCESSING', orderRefundRes.status === 202 && orderRefundRes.body.data.status === 'PROCESSING')
+assertEq('退款金额 = 剩余 9 × 单价 30000', orderRefundRes.body.data.amount, 270000)
+check(
+  '返回 refundNo / 预计到账 3 个工作日',
+  typeof orderRefundRes.body.data.refundNo === 'string' && orderRefundRes.body.data.refundNo.length > 0 &&
+    orderRefundRes.body.data.expectedArrivalDays === 3
+)
+const snapshotAfterOrderRefund = parent.mockParentSnapshot()
+assertEq('mock 立即置订单状态 = REFUNDED', snapshotAfterOrderRefund.orders.find((o) => o.orderNo === orderNo).status, 'REFUNDED')
+assertEq('mock 立即置退款记录 = DONE', snapshotAfterOrderRefund.refunds.find((r) => r.orderNo === orderNo).status, 'DONE')
+const detailAfterRefund = parent.handleMockRequest('GET', `/v1/orders/${orderNo}`)
+assertEq('退费后 remainingLessons = 0（未消课全额退）', detailAfterRefund.body.data.remainingLessons, 0)
+assertEq('退费后 consumedLessons 保持 1（已消不退）', detailAfterRefund.body.data.consumedLessons, 1)
+check(
+  '退费后未消课课次全部置 CANCELED',
+  detailAfterRefund.body.data.lessons.filter((l) => l.seqNo > 1).every((l) => l.status === 'CANCELED')
+)
+const orderRefundAgain = parent.handleMockRequest('POST', `/v1/orders/${orderNo}/refunds`, { reasonCode: 'OTHER' })
+check('重复退费 → 409', orderRefundAgain.status === 409)
+const refundBadReason = parent.handleMockRequest('POST', `/v1/orders/${orderNo}/refunds`, { reasonCode: 'NOT_A_CODE' })
+check('reasonCode 非法 → 422', refundBadReason.status === 422 && refundBadReason.body.code === 42200)
+
+// listTeacherLessons：教师视角课次（学生昵称 + 未成年人脱敏字段）
+const teacherLessonsRes = parent.handleMockRequest('GET', '/v1/teacher/lessons')
+check('listTeacherLessons → 200', teacherLessonsRes.status === 200)
+const teacherLesson0 = teacherLessonsRes.body.data[0]
+check(
+  '课次含 orderNo/status/confirmDeadline/studentNickname',
+  typeof teacherLesson0.orderNo === 'string' &&
+    typeof teacherLesson0.status === 'string' &&
+    typeof teacherLesson0.confirmDeadline === 'string' &&
+    typeof teacherLesson0.studentNickname === 'string'
+)
+assertEq('未成年人 studentMinorFlag = true', teacherLesson0.studentMinorFlag, true)
+assertEq('未成年人 maskedFields 脱敏学生实名', teacherLesson0.maskedFields, ['studentRealName'])
+
+// listEarnings：已确认课次生成台账（gross / platformFee 12% / net 三项分列）
+const earningsRes = parent.handleMockRequest('GET', '/v1/teacher/earnings')
+check('listEarnings → 200', earningsRes.status === 200)
+const earningsData = earningsRes.body.data
+assertEq('台账行数 = 已确认课次数（1）', earningsData.items.length, 1)
+const ledger = earningsData.items[0]
+assertEq('grossAmount = 订单单价（30000）', ledger.grossAmount, 30000)
+assertEq('platformFee = unitPrice × 12%', ledger.platformFee, 3600)
+assertEq('netAmount = gross − fee（26400）', ledger.netAmount, 26400)
+check(
+  '台账三项分列（grossAmount/platformFee/netAmount 均为独立数值字段）',
+  typeof ledger.grossAmount === 'number' && typeof ledger.platformFee === 'number' && typeof ledger.netAmount === 'number'
+)
+assertEq('periodNetTotal = ΣnetAmount', earningsData.periodNetTotal, earningsData.items.reduce((sum, item) => sum + item.netAmount, 0))
+check('settledAt 已记录（家长确认时间）', typeof ledger.settledAt === 'string' && ledger.settledAt.length > 0)
 
 rmSync(outDir, { recursive: true, force: true })
 

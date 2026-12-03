@@ -199,6 +199,7 @@ onMounted(async () => {
         <p v-if="order.status === 'CREATED'" class="muted">
           {{ USE_MOCK ? '点击上方按钮模拟支付成功后的托管入账回调。' : '支付成功后由后端回调完成托管入账。' }}
         </p>
+        <RouterLink class="detail-link" :to="`/parent/order/${order.orderNo}`">查看详情（消课确认 / 申请退费）</RouterLink>
       </div>
 
       <p v-if="orders.length === 0" class="muted">暂无订单，选择课时数后点击「创建订单」。</p>
@@ -312,6 +313,15 @@ button:disabled {
   border-radius: 4px;
   text-decoration: none;
   margin-left: 12px;
+}
+.detail-link {
+  display: inline-block;
+  padding: 6px 14px;
+  border: 1px solid #165dff;
+  background: #fff;
+  color: #165dff;
+  border-radius: 4px;
+  text-decoration: none;
 }
 .banner {
   padding: 8px 12px;
