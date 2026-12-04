@@ -1,0 +1,13 @@
+# ---------- 换行符归一 ----------
+* text=auto
+
+# PowerShell 脚本在 Windows 上运行，统一 CRLF，防止 LF/CRLF 反复翻转（BOM 噪声复发）
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+
+# Shell 脚本统一 LF
+*.sh text eol=lf
+
+# Windows 批处理统一 CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
