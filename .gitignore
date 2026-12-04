@@ -49,3 +49,6 @@ temp/
 out/
 dist/
 build/
+
+# ---------- 本地 spec 产物 ----------
+.trae/specs/
