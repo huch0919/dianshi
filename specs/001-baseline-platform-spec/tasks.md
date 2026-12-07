@@ -576,10 +576,11 @@
   - 关联：US9、FR-003、FR-035
   - 进度：`OpsContractTest` 4/4 通过（契约中不存在 `/ops/` 改价入口——运营改价即禁止；价格写入口仅教师本人 `/v1/teacher/profile`；Dispute 状态与 decideDeadline 锁定；ExportTask 含 includes 四类清单；ExportSlice 含 minorMasked/blockedFields 与五域枚举）
 
-- [ ] T085 [M7] 实现争议状态机（OPEN→EVIDENCE→DECIDING→DECIDED）与 7 个工作日超时自动退款 — `backend/ops/src/main/java/com/dianshi/ops/dispute/DisputeStateMachine.java`、`DisputeTimeoutJob.java`
+- [X] T085 [M7] 实现争议状态机（OPEN→EVIDENCE→DECIDING→DECIDED）与 7 个工作日超时自动退款 — `backend/ops/src/main/java/com/dianshi/ops/dispute/DisputeStateMachine.java`、`DisputeTimeoutJob.java`
   - 依赖：T003、T061 ｜ 并行：
   - 验收：`decide_deadline` 逾期后自动按「退款家长、教师不结算」处理并留痕
   - 关联：US9 场景 3、plan「待定参数·仲裁」
+  - 进度：`V19__dispute.sql` + `DisputeStateMachine`（含 `decideDeadline` 跳周末 7 工作日）+ `Dispute`/`DisputeRepository`/`JdbcDisputeRepository` + `DisputeSettlementPort` + `DisputeTimeoutJob`（退款家长、教师不结算、audit_log 留痕）；`DisputeTimeoutJobTest` 4/4 通过
 
 - [ ] T086 [M7] 为处置动作接入幂等（`{targetNo}:{action}:{requestNo}`），重复不叠加降权 — `backend/ops/src/main/java/com/dianshi/ops/action/ActionIdempotency.java`
   - 依赖：T004、T088 ｜ 并行：
