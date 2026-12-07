@@ -582,10 +582,11 @@
   - 关联：US9 场景 3、plan「待定参数·仲裁」
   - 进度：`V19__dispute.sql` + `DisputeStateMachine`（含 `decideDeadline` 跳周末 7 工作日）+ `Dispute`/`DisputeRepository`/`JdbcDisputeRepository` + `DisputeSettlementPort` + `DisputeTimeoutJob`（退款家长、教师不结算、audit_log 留痕）；`DisputeTimeoutJobTest` 4/4 通过
 
-- [ ] T086 [M7] 为处置动作接入幂等（`{targetNo}:{action}:{requestNo}`），重复不叠加降权 — `backend/ops/src/main/java/com/dianshi/ops/action/ActionIdempotency.java`
+- [X] T086 [M7] 为处置动作接入幂等（`{targetNo}:{action}:{requestNo}`），重复不叠加降权 — `backend/ops/src/main/java/com/dianshi/ops/action/ActionIdempotency.java`
   - 依赖：T004、T088 ｜ 并行：
   - 验收：同一处置请求重复提交，账号状态与降权次数不变
   - 关联：FR-040
+  - 进度：`ActionIdempotency`（`{targetNo}:{action}:{requestNo}` + 复用 IdempotencyEngine 重放首次结果）；`ActionIdempotencyTest` 3/3 通过（同请求号只执行一次、不同请求号累计、键格式）
 
 - [ ] T087 [M7] 为处置动作加审计并强制双人复核（冻结/清退） — `backend/ops/src/main/java/com/dianshi/ops/action/ActionAuditService.java`
   - 依赖：T005、T086 ｜ 并行：
