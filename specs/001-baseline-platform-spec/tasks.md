@@ -512,10 +512,11 @@
   - 关联：FR-034、risk S3
   - 进度：`SafetyEventStatesTest` 4/4 通过（主链路合法、CLOSED 全出边拒绝且 canNotify=false、migrateTo 产出 occurredAt 时间戳、跨级/回退/空时间戳拒绝）
 
-- [ ] T075 [M6] 为打卡与 SOS 接入幂等（`{lessonNo}:checkin`、`{lessonNo}:sos`），SOS 5 分钟内重复触发合并 — `backend/safety/src/main/java/com/dianshi/safety/app/SafetyIdempotency.java`
+- [X] T075 [M6] 为打卡与 SOS 接入幂等（`{lessonNo}:checkin`、`{lessonNo}:sos`），SOS 5 分钟内重复触发合并 — `backend/safety/src/main/java/com/dianshi/safety/app/SafetyIdempotency.java`
   - 依赖：T004、T077 ｜ 并行：
   - 验收：连续两次 SOS 只产生一条有效求助记录与一次通知
   - 关联：FR-034、plan D4
+  - 进度：`SafetyIdempotency` 提供 `checkinKey/sosKey` 与 5 分钟合并判定（`decide`→CREATE/MERGE；恰好 5 分钟允许新建）；`SafetyIdempotencyTest` 4/4 通过（两次 SOS 5 分钟内 → 1 条记录 + 1 次通知）
 
 - [ ] T076 [M6] 为位置与求助记录加审计并设定保留期 90 天 — `backend/safety/src/main/java/com/dianshi/safety/audit/SafetyAuditListener.java`、`backend/safety/src/main/java/com/dianshi/safety/job/RetentionJob.java`
   - 依赖：T005 ｜ 并行：
