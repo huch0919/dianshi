@@ -57,12 +57,14 @@ public class RefundCallbackService {
         if (match.isEmpty()) {
             refundRepository.markFailed(request.orderNo() + REFUND_IDEM_SUFFIX, "AMOUNT_MISMATCH");
             callbackRepository.markProcessStatus(request.escrowTxnNo(), "REFUND", "FAILED");
+            publishFailed(null, request.orderNo(), null, "AMOUNT_MISMATCH");
             return;
         }
         RefundRecord refund = match.get();
         if (refund.amount() != request.amountCents()) {
             refundRepository.markFailed(refund.idemKey(), "AMOUNT_MISMATCH");
             callbackRepository.markProcessStatus(request.escrowTxnNo(), "REFUND", "FAILED");
+            publishFailed(refund, "AMOUNT_MISMATCH");
             return;
         }
         int updated = refundRepository.markDone(refund.idemKey(), request.escrowTxnNo());
@@ -84,14 +86,36 @@ public class RefundCallbackService {
                     request.orderNo(), request.escrowTxnNo());
             refundRepository.markFailed(request.orderNo() + REFUND_IDEM_SUFFIX, failCode);
             callbackRepository.markProcessStatus(request.escrowTxnNo(), "REFUND", "FAILED");
+            publishFailed(null, request.orderNo(), null, failCode);
             return;
         }
         RefundRecord refund = match.get();
         Instant nextRetryAt = Instant.now().plusSeconds(FIRST_RETRY_DELAY_SECONDS);
         refundRepository.markFailedWithRetry(refund.idemKey(), failCode, nextRetryAt);
         callbackRepository.markProcessStatus(request.escrowTxnNo(), "REFUND", "FAILED");
+        // T061/T098：失败发布 RefundFailed，booking 保持 REFUNDING 并记录失败原因
+        publishFailed(refund, failCode);
         log.warn("退款失败已登记，进入自动重试 refundNo={} failCode={} nextRetryAt={}",
                 refund.refundNo(), failCode, nextRetryAt);
+    }
+
+    private void publishFailed(RefundRecord refund, String failCode) {
+        publishFailed(refund, refund == null ? null : refund.orderNo(),
+                refund == null ? null : refund.trialNo(), failCode);
+    }
+
+    private void publishFailed(RefundRecord refund, String orderNo, String trialNo, String failCode) {
+        String refundNo = refund == null ? null : refund.refundNo();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventType", "REFUND_FAILED");
+        payload.put("refundNo", refundNo);
+        payload.put("orderNo", orderNo);
+        payload.put("trialNo", trialNo);
+        payload.put("failCode", failCode);
+        String aggregateNo = refundNo != null ? refundNo : orderNo;
+        if (aggregateNo != null) {
+            outboxPublisher.publish("REFUND_FAILED", aggregateNo, payload);
+        }
     }
 
     private Map<String, Object> completedPayload(RefundRecord refund) {

@@ -320,6 +320,28 @@ class EscrowCallbackTest {
     }
 
     @Test
+    void duplicateRefundCallbackOnlyTakesEffectOnce() throws Exception {
+        trialRefundService.applyTrialRefund("TR-REFUND-DUP-1", 5000, "TRIAL_UNSATISFIED");
+        String body = refundBody("TXN-REFUND-DUP-1", "TR-REFUND-DUP-1", 5000, "SUCCESS");
+
+        mockMvc.perform(post(REFUND_URL).contentType("application/json").content(body)
+                        .header("X-Escrow-Signature", freshSignature(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.duplicate").value(false));
+        mockMvc.perform(post(REFUND_URL).contentType("application/json").content(body)
+                        .header("X-Escrow-Signature", freshSignature(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.duplicate").value(true));
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT status FROM refund_record WHERE trial_no = 'TR-REFUND-DUP-1'", String.class))
+                .isEqualTo("DONE");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM outbox_message WHERE event_type = 'REFUND_COMPLETED'", Integer.class))
+                .as("同一 escrowTxnNo 重复回调只生效一次").isEqualTo(1);
+    }
+
+    @Test
     void refundAmountMismatchMarksRefundAndCallbackFailed() throws Exception {
         trialRefundService.applyTrialRefund("TR-REFUND-BAD-1", 5000, "TRIAL_UNSATISFIED");
         String body = refundBody("TXN-REFUND-2", "TR-REFUND-BAD-1", 4999, "SUCCESS");
@@ -355,6 +377,12 @@ class EscrowCallbackTest {
         assertThat(refund.get("fail_code")).as("FAILED 必须写 fail_code").isNotNull();
         assertThat(refund.get("next_retry_at")).as("FAILED 必须写 next_retry_at 进入自动重试").isNotNull();
         assertThat(refund.get("manual_required")).isEqualTo(false);
+
+        String failedPayload = jdbcTemplate.queryForObject(
+                "SELECT payload FROM outbox_message WHERE event_type = 'REFUND_FAILED'", String.class);
+        assertThat(failedPayload)
+                .as("T061：退款失败发布 RefundFailed，booking 保持 REFUNDING 并记录原因")
+                .contains("INSUFFICIENT_BALANCE").contains("TR-REFUND-FAIL-1");
     }
 
     // ---------------------------------------------------------------- 400（契约校验）

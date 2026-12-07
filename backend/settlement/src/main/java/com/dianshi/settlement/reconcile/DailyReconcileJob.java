@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import com.dianshi.settlement.audit.SettlementAuditListener;
+import com.dianshi.settlement.port.CompensationTodoPort;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -30,15 +31,18 @@ public class DailyReconcileJob {
 
     private final ReconcileBatchRepository batchRepository;
     private final SettlementAuditListener auditListener;
+    private final CompensationTodoPort compensationTodoPort;
     private final ObjectMapper objectMapper;
     private final boolean enabled;
 
     public DailyReconcileJob(ReconcileBatchRepository batchRepository,
                              SettlementAuditListener auditListener,
+                             CompensationTodoPort compensationTodoPort,
                              ObjectMapper objectMapper,
                              @Value("${dianshi.reconcile.enabled:true}") boolean enabled) {
         this.batchRepository = batchRepository;
         this.auditListener = auditListener;
+        this.compensationTodoPort = compensationTodoPort;
         this.objectMapper = objectMapper;
         this.enabled = enabled;
     }
@@ -63,8 +67,20 @@ public class DailyReconcileJob {
         if (diff != 0) {
             log.error("日对账差异 batchNo={} expected={} actual={} diff={}", batchNo, expected, actual, diff);
             auditListener.reconcileDiff(batchNo, expected, actual, diff);
+            openCompensationCase(batchNo);
         }
         return new ReconcileResult(batchNo, expected, actual, diff, status);
+    }
+
+    /** 对账差异自动补建人工补偿工单（T112）；同一批次未关闭工单由运营侧幂等复用。 */
+    private void openCompensationCase(String batchNo) {
+        try {
+            String caseNo = compensationTodoPort.openRefundCompensation(batchNo, "RECONCILE_DIFF");
+            log.error("日对账差异已生成补偿工单 batchNo={} caseNo={}", batchNo, caseNo);
+        } catch (RuntimeException ex) {
+            // 工单创建失败不阻断对账落库与结算阻断（审计/告警已留痕），由运维补偿
+            log.warn("日对账差异补偿工单创建失败（不阻断对账）batchNo={}", batchNo, ex);
+        }
     }
 
     private String detail(long ledgerOut, long accountOut) {

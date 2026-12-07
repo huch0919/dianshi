@@ -38,6 +38,8 @@ class DailyReconcileJobTest {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final LocalDate TODAY = LocalDate.now(ZoneOffset.UTC);
 
+    private static final java.util.List<String> compensationCalls = new java.util.ArrayList<>();
+
     private static JdbcTemplate jdbcTemplate;
     private static EscrowAccountRepository accountRepository;
     private static LedgerRepository ledgerRepository;
@@ -58,7 +60,10 @@ class DailyReconcileJobTest {
 
         SettlementAuditListener auditListener = new SettlementAuditListener(
                 new AuditLogWriter(jdbcTemplate), OBJECT_MAPPER);
-        job = new DailyReconcileJob(batchRepository, auditListener, OBJECT_MAPPER, true);
+        job = new DailyReconcileJob(batchRepository, auditListener, (refundNo, failCode) -> {
+            compensationCalls.add(refundNo + ":" + failCode);
+            return "CASE-TEST";
+        }, OBJECT_MAPPER, true);
 
         OutboxPublisher outboxPublisher = new OutboxPublisher(
                 new JdbcOutboxRepository(jdbcTemplate),
@@ -75,6 +80,7 @@ class DailyReconcileJobTest {
         jdbcTemplate.update("DELETE FROM reconcile_batch");
         jdbcTemplate.update("DELETE FROM audit_log");
         jdbcTemplate.update("DELETE FROM outbox_message");
+        compensationCalls.clear();
     }
 
     @Test
@@ -106,6 +112,10 @@ class DailyReconcileJobTest {
         assertThat(audit.path("expectedAmount").asLong()).isEqualTo(10001);
         assertThat(audit.path("actualAmount").asLong()).isEqualTo(10000);
 
+        // 差异自动补建人工补偿工单（T112）
+        assertThat(compensationCalls).hasSize(1);
+        assertThat(compensationCalls.get(0)).isEqualTo(result.batchNo() + ":RECONCILE_DIFF");
+
         // 当日新结算被阻断
         assertThatThrownBy(() -> settleConsumer.onLessonConfirmed(lessonConfirmed("ORD-RC-DIFF", "L-RC-1")))
                 .isInstanceOf(BusinessException.class)
@@ -130,6 +140,7 @@ class DailyReconcileJobTest {
         assertThat(result.diffAmount()).isZero();
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM audit_log WHERE action = 'RECONCILE_DIFF'", Integer.class)).isZero();
+        assertThat(compensationCalls).as("账实一致不生成补偿工单").isEmpty();
 
         settleConsumer.onLessonConfirmed(lessonConfirmed("ORD-RC-OK", "L-RC-2"));
         assertThat(jdbcTemplate.queryForObject(

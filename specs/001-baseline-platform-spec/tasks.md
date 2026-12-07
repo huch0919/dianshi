@@ -327,11 +327,11 @@
   - 关联：FR-023、SC-009、plan D4
   - 进度：`ConfirmIdempotency`（`{orderNo}:confirm:{lessonNo}`）与 `SettleIdempotency`（`{orderNo}:settle:{lessonNo}` / `{orderNo}:fee:{lessonNo}`）已接入；`IdempotencyConcurrencyTest` 3/3 通过——8 线程并发确认后 LESSON_SETTLE=1/PLATFORM_FEE=1/SETTLE_COMPLETED outbox=1，3 次重投仍为 1 条
 
-- [ ] T055 [M4] 为资金动作加审计：确认、结算、退款、对账差异全量留痕 — `backend/settlement/src/main/java/com/dianshi/settlement/audit/SettlementAuditListener.java`
+- [X] T055 [M4] 为资金动作加审计：确认、结算、退款、对账差异全量留痕 — `backend/settlement/src/main/java/com/dianshi/settlement/audit/SettlementAuditListener.java`
   - 依赖：T005、T054 ｜ 并行：
   - 验收：每笔结算与退款在 `audit_log` 有对应记录，含金额与外部流水号
   - 关联：FR-040、宪法「资金链路留痕」
-  - 进度：`SettlementAuditListener` 已实现（SETTLE_LESSON / REFUND_ACCEPTED / RECONCILE_DIFF，含金额与外部流水号，写失败不阻断资金主流程）；audit_log 落库的真库验收待 Docker
+  - 进度：`SettlementAuditListenerTest` 3/3 通过（SETTLE_LESSON 记录 8800/1200、REFUND_ACCEPTED 记录 18800/状态/externalRefundNo、审计写失败不阻断资金主流程）；`DailyReconcileJobTest` 验证 RECONCILE_DIFF 落 audit_log
 
 - [ ] T056 [M4] 实现完课接口与 `confirm_deadline` 计算（课后 +48h） — `backend/booking/src/main/java/com/dianshi/booking/app/LessonFinishService.java`
   - 依赖：T053、T046 ｜ 并行：
@@ -360,11 +360,11 @@
   - 关联：SC-009、risk F4、宪法 II
   - 进度：`DailyReconcileJobTest` 2/2 通过（台账 10001 vs 账面 10000 → status=DIFF、diff=1、audit_log 写 RECONCILE_DIFF；当日 SettleConsumer 抛 CONFLICT「对账差异」零结算；账实一致时 OK 且结算正常）
 
-- [ ] T061 [M4] 实现未消课部分退款与 `refund_record`（待仲裁金额单独扣减） — `backend/settlement/src/main/java/com/dianshi/settlement/refund/PartialRefundService.java`
+- [X] T061 [M4] 实现未消课部分退款与 `refund_record`（待仲裁金额单独扣减） — `backend/settlement/src/main/java/com/dianshi/settlement/refund/PartialRefundService.java`
   - 依赖：T059、T048 ｜ 并行：
   - 验收：退款额 = 剩余课时 × 单价；待仲裁课次金额不返还且单独列示；退款完成发布 `RefundCompleted`（失败发布 `RefundFailed`），不直接改 `order.status`
   - 关联：US7 场景 1/5、FR-028、FR-030、plan D15
-  - 进度：settlement 半段 `PartialRefundService`（orderNo:refund 幂等）与 `SettlementPortImpl.requestPartialRefund` 已实现，booking 半段 `OrderRefundService` 既有；`PartialRefundServiceTest` 已编写，真库执行待 Docker
+  - 进度：`PartialRefundServiceTest` 3/3（orderNo:refund 幂等、非正金额拒绝零落库）+ `OrderRefundServiceTest` 4/4（(10−3−2)×1000=5000、待仲裁不返还、仅推进 REFUNDING 不直接 REFUNDED、重复请求幂等回执）+ `EscrowCallbackTest` REFUND_COMPLETED/REFUND_FAILED 发布
 
 - [X] T062 [M4] 编写幂等与并发专项测试（重复确认、并发确认、MQ 重投、乱序） — `backend/settlement/src/test/java/com/dianshi/settlement/IdempotencyConcurrencyTest.java`
   - 依赖：T054、T060 ｜ 并行：
@@ -399,19 +399,19 @@
   - 验收：`EscrowCallbackTest`（14 用例）——签名缺失/篡改/超时（301s 拒绝、300s 边界通过）/nonce 重放均 401 且零落库；重复推送 `duplicate=true` 不重复记账；`amountCents` 不一致置 `process_status=FAILED` 不入账；恒 200 登记语义（mTLS 在网关层，应用层验签）
   - 关联：plan D3、宪法 II、risk F8
 
-- [ ] T100 [M4] 实现退款结果回调：`REFUND + SUCCESS` 推进 `refund_record=DONE` 并发 `RefundCompleted`；`FAILED` 记失败原因并发 `RefundFailed` 进入人工补偿 — `backend/settlement/src/main/java/com/dianshi/settlement/refund/RefundCallbackService.java`
+- [X] T100 [M4] 实现退款结果回调：`REFUND + SUCCESS` 推进 `refund_record=DONE` 并发 `RefundCompleted`；`FAILED` 记失败原因并发 `RefundFailed` 进入人工补偿 — `backend/settlement/src/main/java/com/dianshi/settlement/refund/RefundCallbackService.java`
   - 依赖：T061、T099 ｜ 并行：
   - 验收：伪造签名回调被拒；`FAILED` 回调后 `refund_record.status=FAILED` 且生成补偿待办；同一 `escrowTxnNo` 重复回调只生效一次
   - 关联：FR-028、FR-030、plan D15
-  - 进度：`RefundCallbackService`（SUCCESS→DONE+REFUND_COMPLETED；FAILED→FAILED+fail_code+next_retry_at）已实现并接入 `EscrowCallbackService`；`EscrowCallbackTest` 的 FAILED 期望已同步更新，真库执行待 Docker
+  - 进度：`EscrowCallbackTest` 15/15 通过（验签缺失/篡改/超时/nonce 重放 401；SUCCESS→DONE+REFUND_COMPLETED；FAILED→FAILED+fail_code+next_retry_at+REFUND_FAILED；重复退款回调 duplicate=true 且 outbox 仅 1 条）；补偿待办由 T112 重试阈值/对账差异生成
 
 ### H8 追加（退款失败重试与人工补偿，编号后置）
 
-- [ ] T112 [M4] 实现退款失败重试与人工补偿：按 `next_retry_at` 退避重试，连续 3 次失败置 `manual_required=1` 并生成 `ops_case`，对账差额自动补单 — `backend/settlement/src/main/java/com/dianshi/settlement/refund/RefundRetryScheduler.java`、`backend/ops/src/main/java/com/dianshi/ops/case/OpsCaseService.java`
+- [X] T112 [M4] 实现退款失败重试与人工补偿：按 `next_retry_at` 退避重试，连续 3 次失败置 `manual_required=1` 并生成 `ops_case`，对账差额自动补单 — `backend/settlement/src/main/java/com/dianshi/settlement/refund/RefundRetryScheduler.java`、`backend/ops/src/main/java/com/dianshi/ops/case/OpsCaseService.java`
   - 依赖：T005、T061、T100 ｜ 并行：
   - 验收：`RefundFailed` 后必写 `fail_code` 与 `next_retry_at`；重试成功转 `DONE` 并发 `RefundCompleted`；连续 3 次失败置 `manual_required=1` 并生成 `ops_case(type=REFUND_COMPENSATION)` 且带 SLA 截止时间；重试期间订单保持 `REFUNDING`，不允许静默终止；对账发现托管退款差额时自动补建工单且不重复补单
   - 关联：FR-028、FR-030、plan D15、risk F10
-  - 进度：`RefundRetryScheduler`（退避重试 + 阈值转人工）、`OpsCaseService`（ops.cases，SLA 24h，未关闭工单复用不重复补单）与 `CompensationTodoPort` 解耦已实现；**包名 `ops/cases` 与任务书 `ops/case` 不同——`case` 为 Java 保留字，无法作为包名**；真库验收待 Docker
+  - 进度：`RefundRetrySchedulerTest` 3/3（到期待重试→PROCESSING+REFUND_RETRY_REQUESTED、retry=2 达阈值→manual_required=1+CASE-RETRY、未到期/已转人工跳过）+ `OpsCaseServiceTest` 3/3（同退款单未关闭工单复用不重复补单、SLA 24h、关闭后可重开）+ `DailyReconcileJobTest` 差异自动补建工单 + `EscrowCallbackTest` 重试后 SUCCESS→DONE+REFUND_COMPLETED；重试期间 settlement 无 order 写操作（`SettlementTableIsolationTest`）；**包名 `ops/cases`（`case` 为 Java 保留字）**
 
 ---
 
