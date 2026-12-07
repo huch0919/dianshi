@@ -6,6 +6,7 @@ import java.util.List;
 import com.dianshi.booking.event.MqEventHandler;
 import com.dianshi.common.mq.MessageSender;
 import com.dianshi.common.mq.RocketMqMessageSender;
+import com.dianshi.settlement.settle.SettleConsumer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.rocketmq.client.consumer.DefaultMQPushConsumer;
@@ -81,6 +82,39 @@ public class MqConfig {
                             .ifPresent(handler -> handler.handle(payload));
                 } catch (Exception ex) {
                     log.error("booking 消费失败，等待 MQ 重投", ex);
+                    return ConsumeConcurrentlyStatus.RECONSUME_LATER;
+                }
+            }
+            return ConsumeConcurrentlyStatus.CONSUME_SUCCESS;
+        });
+        consumer.start();
+        return consumer;
+    }
+
+    /**
+     * settlement 消费端（T058）：订阅 lesson-confirmed 主题，处理 LESSON_CONFIRMED——
+     * 生成教师收入与平台服务费台账流水并发 SETTLE_COMPLETED。
+     * 处理异常返回 RECONSUME_LATER 由 MQ 重投；幂等键保证重投不重复记账。
+     */
+    @Bean(destroyMethod = "shutdown")
+    @ConditionalOnProperty(name = "dianshi.mq.enabled", havingValue = "true")
+    public DefaultMQPushConsumer settlementLessonConsumer(
+            ObjectMapper objectMapper,
+            SettleConsumer settleConsumer,
+            @Value("${dianshi.mq.nameserver:localhost:9876}") String nameserver) throws Exception {
+        DefaultMQPushConsumer consumer = new DefaultMQPushConsumer("dianshi-settlement-consumer");
+        consumer.setNamesrvAddr(nameserver);
+        consumer.subscribe("lesson-confirmed", "*");
+        consumer.registerMessageListener((MessageListenerConcurrently) (messages, context) -> {
+            for (MessageExt message : messages) {
+                try {
+                    JsonNode payload =
+                            objectMapper.readTree(new String(message.getBody(), StandardCharsets.UTF_8));
+                    if ("LESSON_CONFIRMED".equals(payload.path("eventType").asText(null))) {
+                        settleConsumer.onLessonConfirmed(payload);
+                    }
+                } catch (Exception ex) {
+                    log.error("settlement 消费失败，等待 MQ 重投", ex);
                     return ConsumeConcurrentlyStatus.RECONSUME_LATER;
                 }
             }
