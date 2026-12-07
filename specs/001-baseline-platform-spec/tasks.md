@@ -333,15 +333,17 @@
   - 关联：FR-040、宪法「资金链路留痕」
   - 进度：`SettlementAuditListenerTest` 3/3 通过（SETTLE_LESSON 记录 8800/1200、REFUND_ACCEPTED 记录 18800/状态/externalRefundNo、审计写失败不阻断资金主流程）；`DailyReconcileJobTest` 验证 RECONCILE_DIFF 落 audit_log
 
-- [ ] T056 [M4] 实现完课接口与 `confirm_deadline` 计算（课后 +48h） — `backend/booking/src/main/java/com/dianshi/booking/app/LessonFinishService.java`
+- [X] T056 [M4] 实现完课接口与 `confirm_deadline` 计算（课后 +48h） — `backend/booking/src/main/java/com/dianshi/booking/app/LessonFinishService.java`
   - 依赖：T053、T046 ｜ 并行：
   - 验收：完课后状态 `PENDING_CONFIRM` 且 `confirm_deadline = finished_at + 48h`（见 `data-model.md` 的 `lesson.confirm_deadline`）
   - 关联：US5 场景 2、FR-020
+  - 进度：`BookingFlowAcceptanceTest` 真库通过——完课后 lesson.status=PENDING_CONFIRM，confirm_deadline 与 finished_at+48h 误差 ≤2 分钟
 
-- [ ] T057 [M4] 实现家长确认消课：更新课次状态并通过 outbox 发送 `lesson-confirmed` — `backend/booking/src/main/java/com/dianshi/booking/app/LessonConfirmService.java`
+- [X] T057 [M4] 实现家长确认消课：更新课次状态并通过 outbox 发送 `lesson-confirmed` — `backend/booking/src/main/java/com/dianshi/booking/app/LessonConfirmService.java`
   - 依赖：T009、T056 ｜ 并行：
   - 验收：确认后 `outbox_message` 出现一条 `lesson-confirmed`；课次状态 `CONFIRMED`
   - 关联：US5 场景 2、FR-020
+  - 进度：`BookingFlowAcceptanceTest` 真库通过——lesson.status=CONFIRMED，outbox_message 恰 1 条 LESSON_CONFIRMED（载荷含 unitPrice/platformFeeBps）；重复确认走幂等重放，不重复发事件
 
 - [X] T058 [M4] 实现结算消费端：按 `CONFIRMED` 课次生成教师收入与服务费流水（T+1 批次） — `backend/settlement/src/main/java/com/dianshi/settlement/settle/SettleConsumer.java`
   - 依赖：T048、T057 ｜ 并行：
@@ -349,10 +351,11 @@
   - 关联：FR-021、SC-009、plan D3、D15
   - 进度：`SettleConsumerTest` 4/4 通过（8800/1200 拆分、重复投递零记账零事件、对账 DIFF 阻断、缺字段拒绝重投）；bootstrap `MqConfig` 已装配 `lesson-confirmed` 消费端；账本落库后发布 `SETTLE_COMPLETED`
 
-- [ ] T059 [M4] 实现超时扫描：逾期未确认转 `PENDING_ARBITRATION`，既不结算也不退款 — `backend/booking/src/main/java/com/dianshi/booking/job/ConfirmTimeoutJob.java`
+- [X] T059 [M4] 实现超时扫描：逾期未确认转 `PENDING_ARBITRATION`，既不结算也不退款 — `backend/booking/src/main/java/com/dianshi/booking/job/ConfirmTimeoutJob.java`
   - 依赖：T056 ｜ 并行：
   - 验收：把 `confirm_deadline` 置为过去后执行任务，课次转仲裁且无结算流水
   - 关联：US5 场景 3、FR-022
+  - 进度：`BookingFlowAcceptanceTest` 真库通过——deadline 置为过去后 `arbitrateOverdue` 转 PENDING_ARBITRATION；任务零 outbox 事件（settlement 模块无 order/lesson 写操作由 `SettlementTableIsolationTest` 兜底）
 
 - [X] T060 [M4] 实现日对账：托管入账 = 已结算 + 已退款 + 余额，差异非零阻断当日结算 — `backend/settlement/src/main/java/com/dianshi/settlement/reconcile/DailyReconcileJob.java`
   - 依赖：T058、T055 ｜ 并行：
@@ -380,15 +383,17 @@
 
 ### C2 追加（事件回写，编号后置以保持既有引用不变）
 
-- [ ] T097 [M4] 在 booking 侧消费 `SettlementCompleted` 事件，幂等推进 `lesson.status=SETTLED` 与 `order.status=COMPLETED` — `backend/booking/src/main/java/com/dianshi/booking/event/SettlementEventListener.java`
+- [X] T097 [M4] 在 booking 侧消费 `SettlementCompleted` 事件，幂等推进 `lesson.status=SETTLED` 与 `order.status=COMPLETED` — `backend/booking/src/main/java/com/dianshi/booking/event/SettlementEventListener.java`
   - 依赖：T053、T058 ｜ 并行：
   - 验收：重复投递同一事件不改变已到状态；乱序（先收到后续课次事件）不跳过中间态；`settlement` 模块无对 `lesson/order` 的写操作
   - 关联：plan D15、FR-020、FR-023
+  - 进度：`BookingFlowAcceptanceTest` 真库通过——CONFIRMED→SETTLED、订单 IN_ESCROW→PARTIALLY_CONSUMED→COMPLETED；重复投递幂等不变；乱序事件不把 SCHEDULED 课次推进 SETTLED；`SettlementTableIsolationTest` 保证 settlement 无 order/lesson SQL
 
-- [ ] T098 [M4] 在 booking 侧消费 `RefundCompleted/RefundFailed` 事件，推进 `order.status` 并记录失败原因待人工补偿 — `backend/booking/src/main/java/com/dianshi/booking/event/RefundEventListener.java`
+- [X] T098 [M4] 在 booking 侧消费 `RefundCompleted/RefundFailed` 事件，推进 `order.status` 并记录失败原因待人工补偿 — `backend/booking/src/main/java/com/dianshi/booking/event/RefundEventListener.java`
   - 依赖：T053、T061 ｜ 并行：
   - 验收：`RefundCompleted` 后订单转 `REFUNDED`；`RefundFailed` 后订单保持 `REFUNDING` 并生成补偿待办；同一 `refundNo` 重复消费只生效一次
   - 关联：plan D15、FR-028、FR-030
+  - 进度：`BookingFlowAcceptanceTest` 真库通过——REFUND_COMPLETED 后 REFUNDING→REFUNDED，重复消费只生效一次；REFUND_FAILED 后订单保持 REFUNDING 并记录 failCode（补偿待办由 settlement T112 生成 ops_case）
 
 **Checkpoint M4（事件回写）**：人为停掉结算消费者后，`order.status` 不变但资金流水已生成；重启消费后状态补齐，日对账无差异。
 
