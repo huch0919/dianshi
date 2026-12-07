@@ -1,5 +1,6 @@
 package com.dianshi.booking.app;
 
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -8,7 +9,6 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
-import java.util.SecureRandom;
 
 import com.dianshi.booking.domain.Lesson;
 import com.dianshi.booking.domain.LessonRepository;

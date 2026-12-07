@@ -127,7 +127,7 @@ public class ReviewService {
                 10000,
                 null,
                 request.proxyFlag(),
-                ReviewStates.PUBLISHED,
+                Review.ReviewStatus.PUBLISHED,
                 Instant.now());
         return reviewRepository.save(review);
     }
