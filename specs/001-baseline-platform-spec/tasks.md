@@ -521,10 +521,11 @@
   - 验收：求助记录不可删除；90 天前坐标被清理而事件摘要保留
   - 关联：risk S4、宪法「不可篡改留痕」
 
-- [ ] T077 [M6] 补齐共享教室数据模型（`shared_room`、`shared_room_booking`）并回写 data-model — `backend/platform-bootstrap/src/main/resources/db/domain/V6__shared_room.sql`、`specs/001-baseline-platform-spec/data-model.md`
+- [X] T077 [M6] 补齐共享教室数据模型（`shared_room`、`shared_room_booking`）并回写 data-model — `backend/platform-bootstrap/src/main/resources/db/domain/V6__shared_room.sql`、`specs/001-baseline-platform-spec/data-model.md`
   - 依赖：T007 ｜ 并行：
   - 验收：`uk_room_slot (room_id, start_at)` 冲突时插入失败；data-model 增补两表定义
   - 关联：US8 场景 2、FR-032（**已知缺口**：plan 中 `lesson.room_id` 无对应表，本任务补齐）
+  - 进度：`V16__shared_room.sql`（V6 已被 credential 占用故顺延；将 V12 临时表 `room/room_booking` 更名并改为 `start_at/end_at`，新增 `uk_room_slot (room_id, start_at)`）；data-model 增补 §7.1 两表；`SharedRoomModelTest` 2/2 通过（两表存在、同教室同开始时刻插入抛 DuplicateKeyException）
 
 - [X] T078 [M6] 实现就近检索：`geo_distance` + 教师 `radius_m` 过滤，输出距离 — `backend/matching/src/main/java/com/dianshi/matching/recall/GeoRecall.java`
   - 依赖：T033 ｜ 并行：

@@ -237,6 +237,45 @@ SCHEDULED/STARTED → CANCELED（爽约或提前取消）
 
 ---
 
+## 7.1 shared_room（共享教室）与 shared_room_booking（教室预约）
+
+**shared_room**
+
+| 字段 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| id | BIGINT UNSIGNED | PK | |
+| room_no | VARCHAR(32) | UNIQUE | 教室业务编号 |
+| name | VARCHAR(64) | NOT NULL | 教室名称 |
+| address | VARCHAR(256) | NOT NULL | 教室地址 |
+| capacity | SMALLINT UNSIGNED | NOT NULL DEFAULT 1 | 容纳人数 |
+| status | VARCHAR(16) | NOT NULL DEFAULT 'ACTIVE' | ACTIVE/DISABLED |
+| created_at / updated_at | DATETIME(3) | NOT NULL | UTC |
+| version | BIGINT | NOT NULL DEFAULT 0 | 乐观锁 |
+
+索引：`uk_room_no`、`idx_status (status)`。
+
+**shared_room_booking**
+
+| 字段 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| id | BIGINT UNSIGNED | PK | |
+| booking_no | VARCHAR(32) | UNIQUE | 预约业务编号 |
+| room_id | BIGINT UNSIGNED | NOT NULL | 教室 id（shared_room.id） |
+| lesson_no | VARCHAR(32) | UNIQUE | 课次业务编号（lesson.lesson_no） |
+| start_at | DATETIME(3) | NOT NULL | 预约开始时间（UTC） |
+| end_at | DATETIME(3) | NOT NULL | 预约结束时间（UTC） |
+| status | VARCHAR(16) | NOT NULL DEFAULT 'BOOKED' | BOOKED/CANCELED |
+| created_at / updated_at | DATETIME(3) | NOT NULL | UTC |
+| version | BIGINT | NOT NULL DEFAULT 0 | 乐观锁 |
+
+索引：`uk_booking_no`、`uk_lesson_booking (lesson_no)`、`uk_room_slot (room_id, start_at)`、
+`idx_room_time (room_id, start_at, end_at)`；外键 `fk_room_booking_room`；约束 `ck_shared_room_booking_time (start_at < end_at)`。
+
+约束：同一教室同一开始时刻仅允许一条预约（`uk_room_slot` 冲突即插入失败），冲突时由
+`RoomBookingService` 返回 `409` 并给出最近可用时段；取消预约置 `CANCELED`，不物理删除。
+
+---
+
 ## 8. settlement_ledger（资金台账，`ds_settlement`）
 
 | 字段 | 类型 | 约束 | 说明 |
