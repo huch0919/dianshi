@@ -7,6 +7,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
+import com.dianshi.reputation.audit.ReputationAuditListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
@@ -36,9 +39,18 @@ public class CreditLedger {
     static final String DEFAULT_FEE_TIER = "T1";
 
     private final CreditLedgerRepository repository;
+    private final ReputationAuditListener auditListener;
 
+    /** 测试/无审计场景构造（T070 单测直接使用）。 */
     public CreditLedger(CreditLedgerRepository repository) {
+        this(repository, null);
+    }
+
+    @Autowired
+    public CreditLedger(CreditLedgerRepository repository,
+                        @Nullable ReputationAuditListener auditListener) {
         this.repository = repository;
+        this.auditListener = auditListener;
     }
 
     /**
@@ -55,8 +67,13 @@ public class CreditLedger {
                               String sourceNo, int delta, Instant occurredAt) {
         String eventNo = "CE" + Long.toHexString(occurredAt.toEpochMilli())
                 + String.format("%06d", sourceNo.hashCode() & 0xFFFFF);
-        return repository.appendEvent(new CreditEvent(
+        CreditEvent saved = repository.appendEvent(new CreditEvent(
                 null, eventNo, teacherId, eventType, sourceNo, delta, occurredAt));
+        // T067：每次积分变动留痕（含事件类型/来源/增减分值）
+        if (auditListener != null) {
+            auditListener.creditAppended(saved);
+        }
+        return saved;
     }
 
     /**

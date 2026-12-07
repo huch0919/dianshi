@@ -434,20 +434,23 @@
   - 关联：FR-026、plan D8
   - 进度：`ReviewStatesTest` 5/5（PUBLISHED/HIDDEN 合法边、BLOCKED 终态、countsTowardCredit 仅 PUBLISHED）+ `CreditLedgerTest` 6/6（快照 snapshot_at 取次月 1 日 00:00Z）通过
 
-- [ ] T066 [M5] 为评价提交接入幂等（`{lessonNo}:review:{role}:{accountId}`） — `backend/reputation/src/main/java/com/dianshi/reputation/app/ReviewService.java`
+- [X] T066 [M5] 为评价提交接入幂等（`{lessonNo}:review:{role}:{accountId}`） — `backend/reputation/src/main/java/com/dianshi/reputation/app/ReviewService.java`
   - 依赖：T004、T068 ｜ 并行：
   - 验收：重复提交不新增 `review` 行，响应与首次一致
   - 关联：FR-024、risk A5
+  - 进度：`ReputationDbAcceptanceTest` 真库通过——同键重复提交返回同一 reviewNo，`review` 仅 1 行，`REVIEW_SUBMITTED` 审计仅 1 条
 
-- [ ] T067 [M5] 为评价权重与积分调整加审计（含原因码） — `backend/reputation/src/main/java/com/dianshi/reputation/audit/ReputationAuditListener.java`
+- [X] T067 [M5] 为评价权重与积分调整加审计（含原因码） — `backend/reputation/src/main/java/com/dianshi/reputation/audit/ReputationAuditListener.java`
   - 依赖：T005、T069 ｜ 并行：
   - 验收：每次权重下调与积分变动均有审计记录，含 `weight_reason`
   - 关联：FR-025、FR-040
+  - 进度：`ReputationAuditListener` 改为 `@Component`（AuditLogWriter 落 `audit_log`）：`ReviewService` 提交写 `REVIEW_SUBMITTED`、`CreditLedger.append` 写 `CREDIT_EVENT_APPENDED`、权重下调写 `REVIEW_WEIGHT_ADJUSTED`（before/after 含 `weight_bps`+`weight_reason`）；`ReputationDbAcceptanceTest` 真库验证权重 2000/RELATED_PARTY 与积分事件留痕，审计写失败不阻断主流程
 
-- [ ] T068 [M5] 实现 `review` 表与一单一评唯一约束，冗余 `teacher_id` 支持聚合 — `backend/reputation/src/main/java/com/dianshi/reputation/domain/Review.java`
+- [X] T068 [M5] 实现 `review` 表与一单一评唯一约束，冗余 `teacher_id` 支持聚合 — `backend/reputation/src/main/java/com/dianshi/reputation/domain/Review.java`
   - 依赖：T007 ｜ 并行：[P]
   - 验收：`uk_order_reviewer` 冲突时插入失败（见 `data-model.md` 的 `review.uk_order_reviewer`、`review.teacher_id`）
   - 关联：FR-024、宪法 V
+  - 进度：`ReputationDbAcceptanceTest` 真库通过——V11 迁移的 `uk_order_reviewer` 二次插入抛 `DuplicateKeyException` 且仅 1 行；冗余 `teacher_id` 正确落库（按教师聚合）
 
 - [X] T069 [M5] 实现防刷权重规则：同设备、关系链、无履约历史分别降权并写原因码 — `backend/reputation/src/main/java/com/dianshi/reputation/weight/ReviewWeightPolicy.java`
   - 依赖：T068、T018 ｜ 并行：

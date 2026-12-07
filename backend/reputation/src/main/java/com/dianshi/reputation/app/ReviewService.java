@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import com.dianshi.common.error.BusinessException;
 import com.dianshi.common.error.ErrorCode;
 import com.dianshi.common.idempotency.IdempotencyEngine;
+import com.dianshi.reputation.audit.ReputationAuditListener;
 import com.dianshi.reputation.domain.Review;
 import com.dianshi.reputation.domain.ReviewRepository;
 import com.dianshi.reputation.domain.ReviewScores;
@@ -40,11 +41,14 @@ public class ReviewService {
 
     private final ReviewRepository reviewRepository;
     private final IdempotencyEngine idempotencyEngine;
+    private final ReputationAuditListener auditListener;
 
     public ReviewService(ReviewRepository reviewRepository,
-                         IdempotencyEngine idempotencyEngine) {
+                         IdempotencyEngine idempotencyEngine,
+                         ReputationAuditListener auditListener) {
         this.reviewRepository = reviewRepository;
         this.idempotencyEngine = idempotencyEngine;
+        this.auditListener = auditListener;
     }
 
     /**
@@ -129,7 +133,10 @@ public class ReviewService {
                 request.proxyFlag(),
                 Review.ReviewStatus.PUBLISHED,
                 Instant.now());
-        return reviewRepository.save(review);
+        Review saved = reviewRepository.save(review);
+        // T067：每次评价提交留痕（含四维评分与权重）
+        auditListener.reviewSubmitted(saved);
+        return saved;
     }
 
     /** 测试夹具：Review → ReviewRequest（契约层透传）。 */
