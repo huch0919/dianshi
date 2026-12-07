@@ -570,10 +570,11 @@
 
 ## M7 运营与合规（US9 风控 + US7 换师退费 + 数据主权）
 
-- [ ] T084 [M7] 编写运营处置、仲裁、导出接口的契约测试 — `backend/platform-api/src/test/java/com/dianshi/api/contract/OpsContractTest.java`
+- [X] T084 [M7] 编写运营处置、仲裁、导出接口的契约测试 — `backend/platform-api/src/test/java/com/dianshi/api/contract/OpsContractTest.java`
   - 依赖：T012 ｜ 并行：
   - 验收：运营改价接口返回 `403`；导出响应含四类数据清单
   - 关联：US9、FR-003、FR-035
+  - 进度：`OpsContractTest` 4/4 通过（契约中不存在 `/ops/` 改价入口——运营改价即禁止；价格写入口仅教师本人 `/v1/teacher/profile`；Dispute 状态与 decideDeadline 锁定；ExportTask 含 includes 四类清单；ExportSlice 含 minorMasked/blockedFields 与五域枚举）
 
 - [ ] T085 [M7] 实现争议状态机（OPEN→EVIDENCE→DECIDING→DECIDED）与 7 个工作日超时自动退款 — `backend/ops/src/main/java/com/dianshi/ops/dispute/DisputeStateMachine.java`、`DisputeTimeoutJob.java`
   - 依赖：T003、T061 ｜ 并行：
