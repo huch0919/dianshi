@@ -2,8 +2,11 @@ package com.dianshi.settlement.ledger;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
@@ -36,6 +39,14 @@ public class LedgerRepository {
             WHERE order_no = ?
             ORDER BY occurred_at, id
             """;
+    private static final String SELECT_EARNING_COLUMNS = """
+            SELECT ledger_no, order_no, lesson_no, entry_type, direction, amount, fee_bps,
+                   party, external_txn_no, idem_key, occurred_at
+            FROM settlement_ledger
+            WHERE entry_type IN ('LESSON_SETTLE', 'PLATFORM_FEE')
+              AND order_no IN (%s)
+            ORDER BY occurred_at, id
+            """;
 
     private static final RowMapper<LedgerEntry> ROW_MAPPER = (rs, rowNum) -> new LedgerEntry(
             rs.getString("ledger_no"),
@@ -56,8 +67,9 @@ public class LedgerRepository {
         this.jdbcTemplate = settlementJdbcTemplate;
     }
 
-    /** 插入台账；uk_idem 冲突抛 {@link DuplicateKeyException}（同幂等键重复记账被数据库拒绝）。 */
+    /** 插入台账；终态约束经 {@link LedgerGuard} 前置校验；uk_idem 冲突抛 {@link DuplicateKeyException}。 */
     public void insert(LedgerEntry entry) {
+        LedgerGuard.assertEntry(entry);
         jdbcTemplate.update(INSERT_SQL,
                 entry.ledgerNo(),
                 entry.orderNo(),
@@ -78,6 +90,19 @@ public class LedgerRepository {
 
     public List<LedgerEntry> findByOrderNo(String orderNo) {
         return jdbcTemplate.query(SELECT_BY_ORDER_NO_SQL, ROW_MAPPER, orderNo);
+    }
+
+    /**
+     * 教师收入行（T063 收入明细数据源）：仅取 LESSON_SETTLE / PLATFORM_FEE 两类课次级流水，
+     * 供 SettlementPort.listEarnings 按课次汇总为「课时金额 / 服务费 / 到手」。
+     */
+    public List<LedgerEntry> listEarningRows(Collection<String> orderNos) {
+        if (orderNos == null || orderNos.isEmpty()) {
+            return List.of();
+        }
+        String placeholders = orderNos.stream().map(no -> "?").collect(Collectors.joining(", "));
+        List<Object> args = new ArrayList<>(orderNos);
+        return jdbcTemplate.query(SELECT_EARNING_COLUMNS.formatted(placeholders), ROW_MAPPER, args.toArray());
     }
 
     private static Instant toInstant(Timestamp timestamp) {
