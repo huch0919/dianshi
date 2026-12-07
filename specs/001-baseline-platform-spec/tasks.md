@@ -592,10 +592,11 @@
   - 验收：单账号单次提交冻结请求被拒；双人后成功且 `audit_log` 有两条记录
   - 关联：risk S6、FR-040
 
-- [ ] T088 [M7] 实现异常评价看板：同设备集中评分、亲属交易、无履约评价清单 — `backend/ops/src/main/java/com/dianshi/ops/risk/ReviewAnomalyQuery.java`
+- [X] T088 [M7] 实现异常评价看板：同设备集中评分、亲属交易、无履约评价清单 — `backend/ops/src/main/java/com/dianshi/ops/risk/ReviewAnomalyQuery.java`
   - 依赖：T069、T072 ｜ 并行：
   - 验收：构造 3 条同设备评价后清单命中并展示判定依据；看板同时展示退款率、爽约率（按责任方分组）与纠纷率，口径与 T111 的质量指标定义一致
   - 关联：US9 场景 1/场景 5、FR-039、risk A5
+  - 进度：`ReviewAnomalyQuery`（DEVICE_CLUSTER 阈值 3、RELATED_PARTY、NO_FULFILLMENT 均带判定依据）+ `ReviewSignalPort` + `QualityMetrics`/`QualityMetricsPort`（T111 同源口径）；`ReviewAnomalyQueryTest` 4/4 通过
 
 - [ ] T089 [M7] 实现降权/冻结/清退并即时影响推荐与结算 — `backend/ops/src/main/java/com/dianshi/ops/action/AccountActionService.java`
   - 依赖：T023、T087 ｜ 并行：
