@@ -454,6 +454,7 @@
   - 依赖：T009、T067 ｜ 并行：
   - 验收：按 `occurred_at` 回放某日分值 = 库中当时快照值；`update credit_event` 被拒绝
   - 关联：US6、FR-026、plan D8
+  - 进度：已补 `V14__credit.sql`（credit_event/credit_snapshot 两表、uk_source_type、idx_teacher_time、uk_teacher_snapshot，UPDATE/DELETE 触发器拒绝）与 `JdbcCreditLedgerRepository`（append-only 插入、按 occurred_at 回放查询、快照 upsert）；`JdbcCreditLedgerRepositoryTest` 4 用例已编写，真库执行待 Docker 引擎恢复
 
 - [ ] T071 [M5] 实现权益换算：曝光配额、派单优先级、费率档位；按自然月有效课时定档且不回溯 — `backend/reputation/src/main/java/com/dianshi/reputation/credit/TierCalculator.java`
   - 依赖：T070、T008 ｜ 并行：
