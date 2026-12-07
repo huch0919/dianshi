@@ -542,10 +542,11 @@
   - 关联：US8 场景 2、FR-032
   - 进度：`RoomBooking`/`RoomBookingRepository`/`JdbcRoomBookingRepository` + `RoomBookingService`（重叠判定 + `nearestAvailableSlot` + `uk_room_slot` 并发冲突转 409）；`RoomBookingServiceTest` 4/4 通过
 
-- [ ] T080 [M6] 实现行程共享与定位打卡（首访强制，含半径校验） — `backend/safety/src/main/java/com/dianshi/safety/trip/CheckinService.java`
+- [X] T080 [M6] 实现行程共享与定位打卡（首访强制，含半径校验） — `backend/safety/src/main/java/com/dianshi/safety/trip/CheckinService.java`
   - 依赖：T078 ｜ 并行：
   - 验收：首访未开启行程共享则打卡被拒；打卡记录含时间与坐标
   - 关联：US8 场景 3/4、FR-033
+  - 进度：`CheckinService`（首访强制行程共享、haversine 半径校验 409、写 safety_event 含时间坐标）+ `TripSharePort`/`TeacherLocationPort` SPI + `CheckinResult`；`CheckinServiceTest` 4/4 通过
 
 - [ ] T081 [M6] 实现一键求助与双通道通知（家长 + 运营） — `backend/safety/src/main/java/com/dianshi/safety/sos/SosService.java`
   - 依赖：T009、T075、T080 ｜ 并行：
