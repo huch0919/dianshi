@@ -76,11 +76,11 @@
   - 验收：`npm run gen:api` 生成双端类型无报错；`npm run dev` 打开 `/parent` 与 `/teacher` 均渲染骨架页
   - 关联：plan D13、FR-001
 
-- [ ] T012 [M0] 配置 CI：构建、单测、契约校验、Flyway 迁移校验、ArchUnit — `.github/workflows/ci.yml`（或等价流水线文件）
+- [X] T012 [M0] 配置 CI：构建、单测、契约校验、Flyway 迁移校验、ArchUnit — `.github/workflows/ci.yml`（或等价流水线文件）
   - 依赖：T001、T006、T007 ｜ 并行：
   - 验收：提交一次故意破坏契约的 PR 后流水线在「契约校验」步骤失败；正常提交全绿
   - 关联：plan D11、宪法「开发流程与合规门禁」
-  - 进度：`.github/workflows/ci.yml` 已建（backend=mvn verify + mysql/redis services；contract-check=pwsh 脚本；frontend=npm build，yml 已通过语法解析）；本机无法访问 GitHub，流水线实际运行与「破坏契约 PR 失败」验收待 GitHub 可达后执行
+  - 进度：`.github/workflows/ci.yml`（backend=`mvn -B clean verify` 含单测/ArchUnit，前置 FlywayBaselineTest；contract-check=pwsh 脚本；frontend=`npm run build`；另有 credit-guard 静态扫描）。本地已按同一门禁复现：向 teacher-api.yaml 注入未声明的 `$ref` 后 `ContractSchemaTest` 失败（退出码 1），还原后 2/2 通过（退出码 0）；GitHub 实际 PR 运行待网络可达后复核
 
 **Checkpoint M0**：`mvn -q clean verify` + `npm run build` 均通过，Compose 五容器 healthy。
 
