@@ -662,10 +662,11 @@
   - 关联：FR-036、宪法 VIII、risk C1
   - 进度：`SubjectBlacklistGuardTest` 4/4 通过（编码大小写/空白不敏感命中、文案关键词命中、非学科类放行、错误码 HTTP 422）；`ErrorCode.SUBJECT_NOT_ALLOWED(42202,422)`；`DemandService.validate` 与 `OrderService.createOrder` 落库前双入口调用
 
-- [ ] T094 [M7] 实现换师与原因脱敏回流教师 — `backend/booking/src/main/java/com/dianshi/booking/app/SwitchTeacherService.java`
+- [X] T094 [M7] 实现换师与原因脱敏回流教师 — `backend/booking/src/main/java/com/dianshi/booking/app/SwitchTeacherService.java`
   - 依赖：T061、T089 ｜ 并行：
   - 验收：教师端仅见原因码与脱敏描述，不见家长身份；同包换师次数被累计
   - 关联：US7、FR-028、FR-029
+  - 进度：`V22__teacher_switch.sql` + `TeacherSwitch`/`TeacherSwitchRepository`/`JdbcTeacherSwitchRepository` + `SwitchTeacherService`（五类原因码、未消课退款复用 `OrderRefundService`、待仲裁金额单列、同包换师计数、教师端 `SwitchNotice` 仅四字段）；`SwitchTeacherServiceTest` 3/3 通过
 
 - [ ] T095 [M7] 实现运营端页面：待审资质、异常评价、纠纷工单、处置记录 — `frontend/src/modules/ops/`
   - 依赖：T011、T088、T089 ｜ 并行：
