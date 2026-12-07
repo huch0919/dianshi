@@ -464,10 +464,11 @@
   - 关联：US6、FR-026、plan D8
   - 进度：`V14__credit.sql`（credit_event/credit_snapshot、uk_source_type、uk_teacher_snapshot、UPDATE/DELETE 触发器）+ `JdbcCreditLedgerRepository` 已落地；`JdbcCreditLedgerRepositoryTest` 4/4 通过（MySQL 8.0.36 + Flyway db/domain：事件有序与 uk_source_type 冲突、快照回放=快照+其后 delta、快照 upsert 幂等、UPDATE/DELETE credit_event 被拒绝）；执行需 `-Dapi.version=1.44` 以兼容 Docker 29.10
 
-- [ ] T071 [M5] 实现权益换算：曝光配额、派单优先级、费率档位；按自然月有效课时定档且不回溯 — `backend/reputation/src/main/java/com/dianshi/reputation/credit/TierCalculator.java`
+- [X] T071 [M5] 实现权益换算：曝光配额、派单优先级、费率档位；按自然月有效课时定档且不回溯 — `backend/reputation/src/main/java/com/dianshi/reputation/credit/TierCalculator.java`
   - 依赖：T070、T008 ｜ 并行：
   - 验收：档位仅在次月 1 日变更；已成交订单 `fee_tier` 不变；积分兑换所得档位只作用于生效期内新订单，到期回落且不回溯
   - 关联：FR-026、FR-027、plan「待定参数」、D17
+  - 进度：`TierCalculator` 纯函数已落地（`baseTierOf` 20/50 阈值、`nextTierEffectiveAt` 次月 1 日 00:00Z、`monthlyChange` 无变化返回 empty、`effectiveBaseTier` 生效前/后含降档不回溯、`tierForNewOrder` 权益窗口内取较高档到期回落、`boostOneLevel` T3 封顶）；`TierCalculatorTest` 8/8 通过（`mvn -pl reputation test -Dtest=TierCalculatorTest`）
 
 - [ ] T072 [M5] 实现家长与学生双评页面及教师信用页（积分来源可查看） — `frontend/src/modules/parent/review/`、`frontend/src/modules/teacher/credit/`
   - 依赖：T011、T069、T071 ｜ 并行：
