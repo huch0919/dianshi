@@ -487,10 +487,11 @@
   - 验收：超出半径打卡返回 `409`；SOS 响应含 `notifiedGuardian` 与 `notifiedOps`
   - 关联：US8、FR-033、FR-034
 
-- [ ] T074 [M6] 实现安全事件状态机（TRIGGERED→NOTIFIED→HANDLING→CLOSED） — `backend/safety/src/main/java/com/dianshi/safety/statemachine/SafetyEventStates.java`
+- [X] T074 [M6] 实现安全事件状态机（TRIGGERED→NOTIFIED→HANDLING→CLOSED） — `backend/safety/src/main/java/com/dianshi/safety/statemachine/SafetyEventStates.java`
   - 依赖：T003 ｜ 并行：
   - 验收：`CLOSED` 后不可再触发通知；每次迁移留时间戳
   - 关联：FR-034、risk S3
+  - 进度：`SafetyEventStatesTest` 4/4 通过（主链路合法、CLOSED 全出边拒绝且 canNotify=false、migrateTo 产出 occurredAt 时间戳、跨级/回退/空时间戳拒绝）
 
 - [ ] T075 [M6] 为打卡与 SOS 接入幂等（`{lessonNo}:checkin`、`{lessonNo}:sos`），SOS 5 分钟内重复触发合并 — `backend/safety/src/main/java/com/dianshi/safety/app/SafetyIdempotency.java`
   - 依赖：T004、T077 ｜ 并行：

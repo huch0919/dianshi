@@ -1,4 +1,4 @@
-package com.dianshi.platformapi.api.contract;
+package com.dianshi.api.contract;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -95,6 +95,13 @@ class ReviewContractTest {
         ReviewScores scores = new ReviewScores(5, 4, 3, 5);
         assertThat(scores.asMap()).containsEntry("punctuality", 5);
         assertThat(scores.average()).isEqualTo(4.25);
+    }
+
+    private Review firstReview() {
+        return new Review(1L, "RV2026120301", "O20261201001", "L20261202001",
+                777L, Review.ReviewerRole.GUARDIAN, 42L,
+                new ReviewScores(5, 4, 3, 5), null, 10000, null, false,
+                Review.ReviewStatus.PUBLISHED, Instant.now());
     }
 
     private Review reviewRequest() {

@@ -1,4 +1,4 @@
-package com.dianshi.platformapi.api.contract;
+package com.dianshi.api.contract;
 
 import java.util.Map;
 
