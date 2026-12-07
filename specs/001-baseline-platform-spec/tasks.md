@@ -309,15 +309,17 @@
 
 ## M4 履约与结算（US5 消课确认与结算）
 
-- [ ] T052 [M4] 编写完课、消课确认、退款、对账的契约测试 — `backend/platform-api/src/test/java/com/dianshi/api/contract/SettlementContractTest.java`
+- [X] T052 [M4] 编写完课、消课确认、退款、对账的契约测试 — `backend/platform-api/src/test/java/com/dianshi/api/contract/SettlementContractTest.java`
   - 依赖：T012 ｜ 并行：
   - 验收：重复确认返回首次结果而非报错；非法课次状态返回 `409`
   - 关联：US5、FR-020~FR-023
+  - 进度：SettlementContractTest 10/10 通过（`mvn -pl platform-api -am test -Dtest=SettlementContractTest`）；confirmLesson 双响应与幂等键、Lesson 八态与爽约/退款比例枚举、OrderDetail 消课进度、退款/换师/争议全量锁定
 
-- [ ] T053 [M4] 实现 `lesson` 状态机与 `settlement_ledger` 终态约束（一节一课一条结算流水） — `backend/booking/src/main/java/com/dianshi/booking/statemachine/LessonStates.java`、`backend/settlement/src/main/java/com/dianshi/settlement/ledger/LedgerGuard.java`
+- [X] T053 [M4] 实现 `lesson` 状态机与 `settlement_ledger` 终态约束（一节一课一条结算流水） — `backend/booking/src/main/java/com/dianshi/booking/statemachine/LessonStates.java`、`backend/settlement/src/main/java/com/dianshi/settlement/ledger/LedgerGuard.java`
   - 依赖：T003、T041 ｜ 并行：
   - 验收：`uk_lesson_entry` 冲突时第二次写入失败；`CANCELED` 后不可转 `SETTLED`；`backend/settlement` 全模块无任何对 `order`/`lesson` 表的 SQL（静态扫描断言）
   - 关联：FR-020、FR-023、plan D15
+  - 进度：`LedgerGuardTest` 4/4 + `SettlementTableIsolationTest` 1/1 + `LessonStatesTest` 6/6 通过；`uk_lesson_entry (lesson_no, entry_type)` 已在 `db/settlement/V1__settlement_core.sql` 落地，`LedgerGuard` 写库前前置校验（LESSON_SETTLE 必须带 lesson_no / ESCROW_IN 仅 party=ESCROW）
 
 - [ ] T054 [M4] 为消课确认与 T+1 结算接入幂等（`{orderNo}:confirm:{lessonNo}`、`{orderNo}:settle:{lessonNo}`） — `backend/booking/src/main/java/com/dianshi/booking/app/ConfirmIdempotency.java`、`backend/settlement/src/main/java/com/dianshi/settlement/settle/SettleIdempotency.java`
   - 依赖：T004、T053 ｜ 并行：
@@ -339,10 +341,11 @@
   - 验收：确认后 `outbox_message` 出现一条 `lesson-confirmed`；课次状态 `CONFIRMED`
   - 关联：US5 场景 2、FR-020
 
-- [ ] T058 [M4] 实现结算消费端：按 `CONFIRMED` 课次生成教师收入与服务费流水（T+1 批次） — `backend/settlement/src/main/java/com/dianshi/settlement/settle/SettleConsumer.java`
+- [X] T058 [M4] 实现结算消费端：按 `CONFIRMED` 课次生成教师收入与服务费流水（T+1 批次） — `backend/settlement/src/main/java/com/dianshi/settlement/settle/SettleConsumer.java`
   - 依赖：T048、T057 ｜ 并行：
   - 验收：结算额 = `unit_price − round(unit_price × fee_bps / 10000)`；结算只写 `settlement_ledger` 并发布 `SettlementCompleted`，不更新 `lesson.status`（由 T097 推进）
   - 关联：FR-021、SC-009、plan D3、D15
+  - 进度：`SettleConsumerTest` 4/4 通过（8800/1200 拆分、重复投递零记账零事件、对账 DIFF 阻断、缺字段拒绝重投）；bootstrap `MqConfig` 已装配 `lesson-confirmed` 消费端；账本落库后发布 `SETTLE_COMPLETED`
 
 - [ ] T059 [M4] 实现超时扫描：逾期未确认转 `PENDING_ARBITRATION`，既不结算也不退款 — `backend/booking/src/main/java/com/dianshi/booking/job/ConfirmTimeoutJob.java`
   - 依赖：T056 ｜ 并行：
