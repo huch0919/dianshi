@@ -511,10 +511,11 @@
   - 验收：`uk_room_slot (room_id, start_at)` 冲突时插入失败；data-model 增补两表定义
   - 关联：US8 场景 2、FR-032（**已知缺口**：plan 中 `lesson.room_id` 无对应表，本任务补齐）
 
-- [ ] T078 [M6] 实现就近检索：`geo_distance` + 教师 `radius_m` 过滤，输出距离 — `backend/matching/src/main/java/com/dianshi/matching/recall/GeoRecall.java`
+- [X] T078 [M6] 实现就近检索：`geo_distance` + 教师 `radius_m` 过滤，输出距离 — `backend/matching/src/main/java/com/dianshi/matching/recall/GeoRecall.java`
   - 依赖：T033 ｜ 并行：
   - 验收：超出半径教师零命中；结果 `distanceMeters` 与地图核对误差 < 5%
   - 关联：US8 场景 1、FR-031
+  - 进度：`GeoRecallTest` 3/3 通过（haversine 距离 1°≈111.2km/北京—东京误差<5%、radius_m 超界零命中、radius 为空回落调用方半径、非法坐标跳过）；`EsTeacherRecall` 教师侧半径过滤改用 `GeoRecall.withinRadius`
 
 - [ ] T079 [M6] 实现共享教室预约与冲突提示 — `backend/safety/src/main/java/com/dianshi/safety/room/RoomBookingService.java`
   - 依赖：T077、T046 ｜ 并行：
@@ -585,10 +586,11 @@
   - 验收：导出中含 `minorMasked=true` 与 `blockedFields`（真实姓名、精确住址、证件号、行程轨迹），其余字段完整；`blockedFields` 取各域并集，不重复判定
   - 关联：FR-035、FR-038、宪法 VIII
 
-- [ ] T092 [M7] 实现未成年人数据管控：字段白名单、单独授权、撤回后停用 — `backend/demand/src/main/java/com/dianshi/demand/privacy/MinorDataGuard.java`
+- [X] T092 [M7] 实现未成年人数据管控：字段白名单、单独授权、撤回后停用 — `backend/demand/src/main/java/com/dianshi/demand/privacy/MinorDataGuard.java`
   - 依赖：T018、T030 ｜ 并行：
   - 验收：撤回授权后新请求使用该学生数据被拒；已完成订单结算不受影响；未成年人字段按白名单返回，响应中未在白名单内的字段不出现且列入 `maskedFields`；教师端 `studentMinorFlag=true` 时仅返回昵称（见 `pii_guardian_consent.revoked_at`）
   - 关联：FR-038、宪法 VIII、risk C3
+  - 进度：`MinorDataGuardTest` 6/6 通过（授权有效放行、revoked_at 非空拒绝 42200、缺 consent_ref/记录不存在拒绝、成年人放行、字段白名单仅 nickname/gradeBand 且其余入 maskedFields）；`DemandService.updateDemand` 新请求入口接入守卫；教师课次视图本就仅返回昵称
 
 ### H1 追加（域内只读导出端口，编号后置）
 
@@ -617,10 +619,11 @@
   - 验收：返回评价明细与快照序列；家长身份脱敏（仅昵称哈希）；积分无金额字段
   - 关联：FR-035、FR-036
 
-- [ ] T093 [M7] 实现学科类黑名单拦截（需求创建与订单创建双入口） — `backend/demand/src/main/java/com/dianshi/demand/guard/SubjectBlacklistGuard.java`
+- [X] T093 [M7] 实现学科类黑名单拦截（需求创建与订单创建双入口） — `backend/demand/src/main/java/com/dianshi/demand/guard/SubjectBlacklistGuard.java`
   - 依赖：T032、T047 ｜ 并行：
   - 验收：提交命中黑名单的科目返回 `422 SUBJECT_NOT_ALLOWED`，且不落库
   - 关联：FR-036、宪法 VIII、risk C1
+  - 进度：`SubjectBlacklistGuardTest` 4/4 通过（编码大小写/空白不敏感命中、文案关键词命中、非学科类放行、错误码 HTTP 422）；`ErrorCode.SUBJECT_NOT_ALLOWED(42202,422)`；`DemandService.validate` 与 `OrderService.createOrder` 落库前双入口调用
 
 - [ ] T094 [M7] 实现换师与原因脱敏回流教师 — `backend/booking/src/main/java/com/dianshi/booking/app/SwitchTeacherService.java`
   - 依赖：T061、T089 ｜ 并行：

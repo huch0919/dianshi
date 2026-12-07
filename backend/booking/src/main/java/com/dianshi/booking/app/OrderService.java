@@ -22,6 +22,7 @@ import com.dianshi.common.error.ErrorCode;
 import com.dianshi.common.idempotency.IdempotencyEngine;
 import com.dianshi.demand.demand.DemandProfile;
 import com.dianshi.demand.demand.DemandProfileRepository;
+import com.dianshi.demand.guard.SubjectBlacklistGuard;
 import com.dianshi.demand.student.StudentProfile;
 import com.dianshi.demand.student.StudentProfileRepository;
 import com.dianshi.settlement.port.SettlementPort;
@@ -84,6 +85,8 @@ public class OrderService {
         }
         DemandProfile demand = demandRepository.findByDemandNoLatest(cmd.demandNo())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "需求档案不存在：" + cmd.demandNo()));
+        // T093：学科类黑名单（订单创建入口），命中即拒绝且不落库
+        SubjectBlacklistGuard.assertAllowed(demand.weakSubjects(), demand.learningGoal());
         StudentProfile student = studentRepository.findById(demand.studentId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND,
                         "学生档案不存在：studentId=" + demand.studentId()));

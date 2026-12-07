@@ -84,8 +84,8 @@ public class EsTeacherRecall {
                 }
                 Double distance = distanceOf(hit, geoActive);
                 Integer radius = intValue(document.get("radiusM"));
-                // 教师侧半径过滤：radiusM 为空视为不限半径
-                if (distance != null && radius != null && distance > radius) {
+                // 教师侧半径过滤：radiusM 为空视为不限半径（T078）
+                if (distance != null && !GeoRecall.withinRadius(distance, radius)) {
                     continue;
                 }
                 candidates.add(new RecalledTeacher(String.valueOf(document.get("teacherNo")),

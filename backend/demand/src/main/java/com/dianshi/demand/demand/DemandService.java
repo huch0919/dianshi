@@ -12,6 +12,8 @@ import java.util.UUID;
 import com.dianshi.common.audit.AuditContext;
 import com.dianshi.common.error.BusinessException;
 import com.dianshi.common.error.ErrorCode;
+import com.dianshi.demand.guard.SubjectBlacklistGuard;
+import com.dianshi.demand.privacy.MinorDataGuard;
 import com.dianshi.demand.student.StudentProfile;
 import com.dianshi.demand.student.StudentProfileRepository;
 import com.dianshi.demand.web.DemandCreateCommand;
@@ -108,6 +110,8 @@ public class DemandService {
         StudentProfile student = studentRepository.findById(latest.studentId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND,
                         "学生档案不存在：studentId=" + latest.studentId()));
+        // T092：撤回授权后，新请求不得再使用该未成年人学生数据
+        MinorDataGuard.assertUsable(student, consentRepository);
         Long actorAccountId = AuditContext.actorAccountId();
         if (actorAccountId == null || actorAccountId != student.guardianAccountId()) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "无权修改他人需求档案");
@@ -170,6 +174,8 @@ public class DemandService {
             throw new BusinessException(ErrorCode.MINOR_CONSENT_REQUIRED,
                     "缺少必填字段：" + String.join("、", missing));
         }
+        // T093：学科类黑名单（需求创建入口），命中即拒绝且不落库
+        SubjectBlacklistGuard.assertAllowed(cmd.weakSubjects(), cmd.learningGoal());
         if (!GRADE_BANDS.contains(cmd.gradeBand())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "学段不合法：" + cmd.gradeBand());
         }
