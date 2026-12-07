@@ -484,10 +484,11 @@
   - 关联：FR-027、宪法 VI、plan D17
   - 进度：`V15__credit_redemption.sql`（三值 CHECK、cost_points>0、无金额列、active_marker 仅约束 APPLIED）+ `CreditRedemption`/`CreditRedemptionRepository`/`JdbcCreditRedemptionRepository` + `CreditRedemptionService`（422 CREDIT_ITEM_NOT_ALLOWED、409 CREDIT_INSUFFICIENT、409 CREDIT_ITEM_ACTIVE、幂等键、发 `CREDIT_BENEFIT_APPLIED`）；`CreditRedemptionServiceTest` 6/6 通过
 
-- [ ] T107 [M5] 实现「积分不可变现」负向守卫与 CI 扫描：`credit_redemption` 无金额列、无现金类枚举、settlement 不引用积分类表 — `backend/reputation/src/test/java/com/dianshi/reputation/credit/CreditNonMonetaryTest.java`、`.github/workflows/ci.yml`
+- [X] T107 [M5] 实现「积分不可变现」负向守卫与 CI 扫描：`credit_redemption` 无金额列、无现金类枚举、settlement 不引用积分类表 — `backend/reputation/src/test/java/com/dianshi/reputation/credit/CreditNonMonetaryTest.java`、`.github/workflows/ci.yml`
   - 依赖：T106、T012 ｜ 并行：
   - 验收：注入 `itemType=CASH` 或新增金额字段后测试/扫描必失败；`credit_redemption` 表结构断言无 `amount/price/balance_money` 等列；`backend/settlement` 对 `credit_*` 的引用数为 0
   - 关联：宪法 VI、FR-027、risk F9
+  - 进度：`CreditNonMonetaryTest` 4/4 通过（MySQL 8.0.36 + Flyway db/domain：无金额列、`item_type=CASH` 被 CHECK 拒绝、枚举恰三值、settlement 零引用）；`.github/workflows/ci.yml` 新增 `credit-guard` job 扫描 settlement 零引用；执行需 Docker（沙箱内经 `backend/deploy/tools/docker-pipe-relay.js` 走 TCP `DOCKER_HOST` + `-Dapi.version=1.44`）
 
 - [X] T108 [M5] 让 matching 消费曝光配额与派单优先级：配额限制曝光条数、优先级影响派单队列顺序，**均不得进入排序分** — `backend/matching/src/main/java/com/dianshi/matching/credit/BenefitConsumer.java`
   - 依赖：T034、T106 ｜ 并行：

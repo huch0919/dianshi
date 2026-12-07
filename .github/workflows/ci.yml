@@ -63,6 +63,20 @@ jobs:
         working-directory: backend
         run: mvn -B clean verify
 
+  credit-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # T107：「积分不可变现」静态扫描——settlement 对 credit_* 引用数必须为 0；
+      # 新增金额列或现金类枚举由 reputation 的 CreditNonMonetaryTest 负向守卫覆盖。
+      - name: settlement 零引用 credit_* 静态扫描
+        run: |
+          if grep -RInE "credit_(event|snapshot|redemption)" backend/settlement/src; then
+            echo "::error::settlement 不得引用积分表（credit_event/credit_snapshot/credit_redemption）"
+            exit 1
+          fi
+          echo "settlement 对 credit_* 引用数为 0"
+
   contract-check:
     runs-on: ubuntu-latest
     steps:
