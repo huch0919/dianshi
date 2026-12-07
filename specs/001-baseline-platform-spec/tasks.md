@@ -680,10 +680,11 @@
 
 ### H4 追加（质量指标口径，编号后置）
 
-- [ ] T111 [M7] 实现质量指标看板口径与计算：退款率、爽约率（按责任方分组）、纠纷率、一次消课成功率 — `backend/ops/src/main/java/com/dianshi/ops/metrics/QualityMetricsService.java`
+- [X] T111 [M7] 实现质量指标看板口径与计算：退款率、爽约率（按责任方分组）、纠纷率、一次消课成功率 — `backend/ops/src/main/java/com/dianshi/ops/metrics/QualityMetricsService.java`
   - 依赖：T085、T088 ｜ 并行：
   - 验收：每个指标给出分子、分母与统计窗口；退款率 = 退款订单数 ÷ 已支付订单数；爽约率按 `no_show_party` 分组（GUARDIAN/TEACHER/PLATFORM），分母为该责任方可归属课次数；纠纷率 = 纠纷数 ÷ 已完成订单数；退款或纠纷状态变更后 1 分钟内指标更新；指标只读且可下钻到对应清单
   - 关联：FR-039、US9 场景 5、T088
+  - 进度：`QualityMetricsSignalPort` + `QualityMetricsReport`（Metric 含分子/分母/比值/下钻清单，报告含 from/to 窗口）+ `QualityMetricsService`（同时输出 T088 看板所需 `QualityMetrics` 投影）；bootstrap `QualityMetricsSignalAdapter` 以只读聚合查询提供事实。`QualityMetricsServiceTest` 2/2 通过，`ReviewAnomalyQueryTest` 4/4 回归通过
 
 ---
 
