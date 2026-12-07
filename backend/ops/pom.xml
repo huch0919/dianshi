@@ -15,5 +15,10 @@
             <groupId>com.dianshi</groupId>
             <artifactId>platform-common</artifactId>
         </dependency>
+        <!-- T112：实现 settlement 的 CompensationTodoPort（退款人工补偿工单） -->
+        <dependency>
+            <groupId>com.dianshi</groupId>
+            <artifactId>settlement</artifactId>
+        </dependency>
     </dependencies>
 </project>

@@ -78,7 +78,9 @@ class EscrowCallbackTest {
                 .registerModule(new JavaTimeModule())
                 .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
         EscrowCallbackService callbackService = new EscrowCallbackService(
-                objectMapper, callbackRepository, escrowService, refundRepository, outboxPublisher);
+                objectMapper, callbackRepository, escrowService,
+                new com.dianshi.settlement.refund.RefundCallbackService(
+                        refundRepository, callbackRepository, outboxPublisher));
         EscrowCallbackController controller = new EscrowCallbackController(
                 new EscrowSignatureVerifier(SettlementTestSupport.CALLBACK_SECRET), callbackService);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
@@ -337,7 +339,7 @@ class EscrowCallbackTest {
     }
 
     @Test
-    void refundFailedCallbackIsRegisteredWithoutCompletingRefund() throws Exception {
+    void refundFailedCallbackMarksRefundFailedAndSchedulesRetry() throws Exception {
         trialRefundService.applyTrialRefund("TR-REFUND-FAIL-1", 6000, "TRIAL_UNSATISFIED");
         String body = refundBody("TXN-REFUND-3", "TR-REFUND-FAIL-1", 6000, "FAILED");
 
@@ -346,9 +348,13 @@ class EscrowCallbackTest {
                 .andExpect(status().isOk());
 
         assertThat(processStatus("TXN-REFUND-3", "REFUND")).isEqualTo("FAILED");
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT status FROM refund_record WHERE trial_no = 'TR-REFUND-FAIL-1'", String.class))
-                .as("退款单留待重试扫描推进，不因回调 FAILED 直接终态").isEqualTo("PROCESSING");
+        Map<String, Object> refund = jdbcTemplate.queryForMap(
+                "SELECT status, fail_code, next_retry_at, manual_required FROM refund_record WHERE trial_no = ?",
+                "TR-REFUND-FAIL-1");
+        assertThat(refund.get("status")).as("T100：FAILED 回调直接置退款单 FAILED").isEqualTo("FAILED");
+        assertThat(refund.get("fail_code")).as("FAILED 必须写 fail_code").isNotNull();
+        assertThat(refund.get("next_retry_at")).as("FAILED 必须写 next_retry_at 进入自动重试").isNotNull();
+        assertThat(refund.get("manual_required")).isEqualTo(false);
     }
 
     // ---------------------------------------------------------------- 400（契约校验）

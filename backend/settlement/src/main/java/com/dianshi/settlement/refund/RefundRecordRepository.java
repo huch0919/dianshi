@@ -44,6 +44,23 @@ public class RefundRecordRepository {
             UPDATE refund_record SET status = 'FAILED', fail_code = ?, version = version + 1
             WHERE idem_key = ?
             """;
+    private static final String MARK_FAILED_RETRY_SQL = """
+            UPDATE refund_record SET status = 'FAILED', fail_code = ?, next_retry_at = ?,
+                   version = version + 1
+            WHERE idem_key = ? AND status <> 'DONE'
+            """;
+    private static final String SELECT_DUE_RETRY_SQL = SELECT_COLUMNS
+            + " WHERE status = 'FAILED' AND manual_required = 0 AND next_retry_at IS NOT NULL"
+            + " AND next_retry_at <= ? ORDER BY next_retry_at LIMIT ?";
+    private static final String BEGIN_RETRY_SQL = """
+            UPDATE refund_record SET status = 'PROCESSING', next_retry_at = NULL,
+                   retry_count = retry_count + 1, version = version + 1
+            WHERE id = ? AND status = 'FAILED' AND manual_required = 0
+            """;
+    private static final String MARK_MANUAL_SQL = """
+            UPDATE refund_record SET manual_required = 1, ops_case_no = ?, version = version + 1
+            WHERE id = ?
+            """;
 
     private static final RowMapper<RefundRecord> ROW_MAPPER = (rs, rowNum) -> new RefundRecord(
             rs.getLong("id"),
@@ -132,6 +149,26 @@ public class RefundRecordRepository {
     /** 登记退款失败：置 FAILED 与失败原因码（data-model：FAILED 必须写 fail_code）。 */
     public int markFailed(String idemKey, String failCode) {
         return jdbcTemplate.update(MARK_FAILED_SQL, failCode, idemKey);
+    }
+
+    /** 登记退款失败并安排自动重试时间（T112：FAILED 必须写 fail_code 与 next_retry_at）。 */
+    public int markFailedWithRetry(String idemKey, String failCode, Instant nextRetryAt) {
+        return jdbcTemplate.update(MARK_FAILED_RETRY_SQL, failCode, Timestamp.from(nextRetryAt), idemKey);
+    }
+
+    /** 到期待重试的退款单（T112：按 next_retry_at 退避扫描，manual_required=0 才自动重试）。 */
+    public java.util.List<RefundRecord> findDueRetries(Instant now, int limit) {
+        return jdbcTemplate.query(SELECT_DUE_RETRY_SQL, ROW_MAPPER, Timestamp.from(now), limit);
+    }
+
+    /** 开始一次重试：FAILED→PROCESSING、retry_count+1、清空 next_retry_at。@return 受影响行数 */
+    public int beginRetry(long id) {
+        return jdbcTemplate.update(BEGIN_RETRY_SQL, id);
+    }
+
+    /** 连续失败达阈值：置 manual_required=1 并关联运营工单。 */
+    public int markManual(long id, String opsCaseNo) {
+        return jdbcTemplate.update(MARK_MANUAL_SQL, opsCaseNo, id);
     }
 
     private long findIdByIdemKey(String idemKey) {

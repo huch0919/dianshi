@@ -3,15 +3,11 @@ package com.dianshi.settlement.escrow;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Set;
 
 import com.dianshi.common.error.BusinessException;
 import com.dianshi.common.error.ErrorCode;
-import com.dianshi.common.mq.OutboxPublisher;
-import com.dianshi.settlement.refund.RefundRecord;
-import com.dianshi.settlement.refund.RefundRecordRepository;
+import com.dianshi.settlement.refund.RefundCallbackService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -23,6 +19,7 @@ import org.springframework.stereotype.Service;
  * 只做「结果登记」不返回业务错误：记账失败内部置 FAILED 仍回 200，让托管方停止重推；
  * 重复推送（同 escrowTxnNo）返回 200 且 duplicate=true，不重复记账。
  * 幂等链：验签 nonce → escrow_callback uk_escrow_txn → settlement_ledger uk_idem。
+ * 退款结果（REFUND 事件）委托 {@link RefundCallbackService}（T100）。
  */
 @Service
 public class EscrowCallbackService {
@@ -30,24 +27,20 @@ public class EscrowCallbackService {
     private static final Logger log = LoggerFactory.getLogger(EscrowCallbackService.class);
     private static final Set<String> EVENT_TYPES = Set.of("DEPOSIT", "REFUND");
     private static final Set<String> STATUSES = Set.of("SUCCESS", "FAILED");
-    private static final String REFUND_IDEM_SUFFIX = ":refund";
 
     private final ObjectMapper objectMapper;
     private final EscrowCallbackRepository callbackRepository;
     private final EscrowService escrowService;
-    private final RefundRecordRepository refundRepository;
-    private final OutboxPublisher outboxPublisher;
+    private final RefundCallbackService refundCallbackService;
 
     public EscrowCallbackService(ObjectMapper objectMapper,
                                  EscrowCallbackRepository callbackRepository,
                                  EscrowService escrowService,
-                                 RefundRecordRepository refundRepository,
-                                 OutboxPublisher outboxPublisher) {
+                                 RefundCallbackService refundCallbackService) {
         this.objectMapper = objectMapper;
         this.callbackRepository = callbackRepository;
         this.escrowService = escrowService;
-        this.refundRepository = refundRepository;
-        this.outboxPublisher = outboxPublisher;
+        this.refundCallbackService = refundCallbackService;
     }
 
     /**
@@ -82,7 +75,7 @@ public class EscrowCallbackService {
         if ("DEPOSIT".equals(request.eventType())) {
             escrowService.applyDeposit(request);
         } else {
-            applyRefundResult(request);
+            refundCallbackService.onResult(request);
         }
         return EscrowCallbackAck.of(request.escrowTxnNo(), false);
     }
@@ -99,48 +92,6 @@ public class EscrowCallbackService {
                 record.amountCents(),
                 record.occurredAt().toString(),
                 readFailureCode(record.payload()));
-    }
-
-    // ---------------------------------------------------------------- 回调分发
-
-    private void applyRefundResult(EscrowCallbackRequest request) {
-        if (!"SUCCESS".equals(request.status())) {
-            // REFUND+FAILED：登记失败结果，退款单留待重试扫描推进（T100）
-            callbackRepository.markProcessStatus(request.escrowTxnNo(), "REFUND", "FAILED");
-            return;
-        }
-        // 试课退款无订单，托管方回执引用可能落在 trial_no；订单退款落在 order_no
-        var match = refundRepository.findByIdempotentLookup(request.orderNo(), request.orderNo());
-        if (match.isEmpty()) {
-            // 无匹配退款单：仅登记回调失败（契约要求恒 200），fail_code 按 AMOUNT_MISMATCH 登记
-            refundRepository.markFailed(request.orderNo() + REFUND_IDEM_SUFFIX, "AMOUNT_MISMATCH");
-            callbackRepository.markProcessStatus(request.escrowTxnNo(), "REFUND", "FAILED");
-            return;
-        }
-        RefundRecord refund = match.get();
-        if (refund.amount() != request.amountCents()) {
-            refundRepository.markFailed(refund.idemKey(), "AMOUNT_MISMATCH");
-            callbackRepository.markProcessStatus(request.escrowTxnNo(), "REFUND", "FAILED");
-            return;
-        }
-        int updated = refundRepository.markDone(refund.idemKey(), request.escrowTxnNo());
-        if (updated > 0) {
-            outboxPublisher.publish("REFUND_COMPLETED", refund.refundNo(), refundCompletedPayload(refund));
-        } else {
-            log.info("退款单已终态，跳过重复完成事件 refundNo={} escrowTxnNo={}",
-                    refund.refundNo(), request.escrowTxnNo());
-        }
-        callbackRepository.markProcessStatus(request.escrowTxnNo(), "REFUND", "APPLIED");
-    }
-
-    private Map<String, Object> refundCompletedPayload(RefundRecord refund) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("eventType", "REFUND_COMPLETED");
-        payload.put("refundNo", refund.refundNo());
-        payload.put("orderNo", refund.orderNo());
-        payload.put("trialNo", refund.trialNo());
-        payload.put("amountCents", refund.amount());
-        return payload;
     }
 
     // ---------------------------------------------------------------- 解析与校验
