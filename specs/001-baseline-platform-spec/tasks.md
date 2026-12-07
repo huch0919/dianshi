@@ -518,10 +518,11 @@
   - 关联：FR-034、plan D4
   - 进度：`SafetyIdempotency` 提供 `checkinKey/sosKey` 与 5 分钟合并判定（`decide`→CREATE/MERGE；恰好 5 分钟允许新建）；`SafetyIdempotencyTest` 4/4 通过（两次 SOS 5 分钟内 → 1 条记录 + 1 次通知）
 
-- [ ] T076 [M6] 为位置与求助记录加审计并设定保留期 90 天 — `backend/safety/src/main/java/com/dianshi/safety/audit/SafetyAuditListener.java`、`backend/safety/src/main/java/com/dianshi/safety/job/RetentionJob.java`
+- [X] T076 [M6] 为位置与求助记录加审计并设定保留期 90 天 — `backend/safety/src/main/java/com/dianshi/safety/audit/SafetyAuditListener.java`、`backend/safety/src/main/java/com/dianshi/safety/job/RetentionJob.java`
   - 依赖：T005 ｜ 并行：
   - 验收：求助记录不可删除；90 天前坐标被清理而事件摘要保留
   - 关联：risk S4、宪法「不可篡改留痕」
+  - 进度：`V17__safety_event.sql`（safety_event + BEFORE DELETE 触发器）+ `SafetyEvent`/`SafetyEventRepository`/`JdbcSafetyEventRepository` + `SafetyAuditListener`（SOS_TRIGGERED/SAFETY_COORDINATES_PURGED）+ `RetentionJob`（默认 90 天）；`SafetyRetentionTest` 3/3 通过（DELETE 被拒、旧坐标清空而摘要保留、审计两行落库）
 
 - [X] T077 [M6] 补齐共享教室数据模型（`shared_room`、`shared_room_booking`）并回写 data-model — `backend/platform-bootstrap/src/main/resources/db/domain/V6__shared_room.sql`、`specs/001-baseline-platform-spec/data-model.md`
   - 依赖：T007 ｜ 并行：
