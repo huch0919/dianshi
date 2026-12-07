@@ -416,15 +416,17 @@
 
 ## M5 评价与积分（US6 双评与积分）
 
-- [ ] T064 [M5] 编写评价契约测试：四维评分、一单一评 409、权重字段 — `backend/platform-api/src/test/java/com/dianshi/api/contract/ReviewContractTest.java`
+- [X] T064 [M5] 编写评价契约测试：四维评分、一单一评 409、权重字段 — `backend/platform-api/src/test/java/com/dianshi/api/contract/ReviewContractTest.java`
   - 依赖：T012 ｜ 并行：
   - 验收：同课次同角色二次评价返回 `409`；缺 `punctuality` 返回 `422`
   - 关联：US6、FR-024、FR-025
+  - 进度：`ReviewContractTest` 4/4 通过（二次评价 409、缺 punctuality/越界评分构造失败、契约校验与领域 ReviewScores 一致）；修复了夹具包名 `com.dianshi.platformapi.api.contract` → `com.dianshi.api.contract` 并补齐 firstReview 夹具
 
-- [ ] T065 [M5] 实现评价状态机与积分生效时序（评价先落、积分后算、档位次月生效） — `backend/reputation/src/main/java/com/dianshi/reputation/statemachine/ReviewStates.java`
+- [X] T065 [M5] 实现评价状态机与积分生效时序（评价先落、积分后算、档位次月生效） — `backend/reputation/src/main/java/com/dianshi/reputation/statemachine/ReviewStates.java`
   - 依赖：T003 ｜ 并行：
   - 验收：`HIDDEN` 评价不计入积分；档位变更只写下一自然月生效记录
   - 关联：FR-026、plan D8
+  - 进度：`ReviewStatesTest` 5/5（PUBLISHED/HIDDEN 合法边、BLOCKED 终态、countsTowardCredit 仅 PUBLISHED）+ `CreditLedgerTest` 6/6（快照 snapshot_at 取次月 1 日 00:00Z）通过
 
 - [ ] T066 [M5] 为评价提交接入幂等（`{lessonNo}:review:{role}:{accountId}`） — `backend/reputation/src/main/java/com/dianshi/reputation/app/ReviewService.java`
   - 依赖：T004、T068 ｜ 并行：
@@ -441,10 +443,11 @@
   - 验收：`uk_order_reviewer` 冲突时插入失败（见 `data-model.md` 的 `review.uk_order_reviewer`、`review.teacher_id`）
   - 关联：FR-024、宪法 V
 
-- [ ] T069 [M5] 实现防刷权重规则：同设备、关系链、无履约历史分别降权并写原因码 — `backend/reputation/src/main/java/com/dianshi/reputation/weight/ReviewWeightPolicy.java`
+- [X] T069 [M5] 实现防刷权重规则：同设备、关系链、无履约历史分别降权并写原因码 — `backend/reputation/src/main/java/com/dianshi/reputation/weight/ReviewWeightPolicy.java`
   - 依赖：T068、T018 ｜ 并行：
   - 验收：`mvn -pl reputation test -Dtest=ReviewWeightPolicyTest` 覆盖三类降权分支；关联交易权重 2000 bps
   - 关联：US6、宪法 V、risk A5
+  - 进度：`ReviewWeightPolicyTest` 6/6 通过（NO_FULFILLMENT→0bps、RELATED_PARTY/SAME_DEVICE→2000bps、默认 10000bps）
 
 - [ ] T070 [M5] 实现积分事件溯源与快照：`credit_event` 只追加 + `credit_snapshot` 周期生成 + 按时间点回放 — `backend/reputation/src/main/java/com/dianshi/reputation/credit/CreditLedger.java`、`CreditReplayJob.java`
   - 依赖：T009、T067 ｜ 并行：
