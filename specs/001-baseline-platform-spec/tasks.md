@@ -325,11 +325,13 @@
   - 依赖：T004、T053 ｜ 并行：
   - 验收：并发两次确认 + MQ 重投一次，`settlement_ledger` 仅一条 `LESSON_SETTLE`
   - 关联：FR-023、SC-009、plan D4
+  - 进度：幂等键类已落地（`ConfirmIdempotency` / `SettleIdempotency`）并被确认与结算链路使用；真库并发用例 `IdempotencyConcurrencyTest` 待 Docker 可用后补齐执行
 
 - [ ] T055 [M4] 为资金动作加审计：确认、结算、退款、对账差异全量留痕 — `backend/settlement/src/main/java/com/dianshi/settlement/audit/SettlementAuditListener.java`
   - 依赖：T005、T054 ｜ 并行：
   - 验收：每笔结算与退款在 `audit_log` 有对应记录，含金额与外部流水号
   - 关联：FR-040、宪法「资金链路留痕」
+  - 进度：`SettlementAuditListener` 已实现（SETTLE_LESSON / REFUND_ACCEPTED / RECONCILE_DIFF，含金额与外部流水号，写失败不阻断资金主流程）；audit_log 落库的真库验收待 Docker
 
 - [ ] T056 [M4] 实现完课接口与 `confirm_deadline` 计算（课后 +48h） — `backend/booking/src/main/java/com/dianshi/booking/app/LessonFinishService.java`
   - 依赖：T053、T046 ｜ 并行：
@@ -356,21 +358,24 @@
   - 依赖：T058、T055 ｜ 并行：
   - 验收：人为构造 1 分差异后 `reconcile_batch.status=DIFF`，当日新结算被阻断并告警
   - 关联：SC-009、risk F4、宪法 II
+  - 进度：`DailyReconcileJob` + `reconcile_batch`（settlement V2 迁移）已实现；DIFF 阻断已接入 `SettleConsumer`（当日 hasDiff 即拒绝结算）；真库差异构造验收待 Docker
 
 - [ ] T061 [M4] 实现未消课部分退款与 `refund_record`（待仲裁金额单独扣减） — `backend/settlement/src/main/java/com/dianshi/settlement/refund/PartialRefundService.java`
   - 依赖：T059、T048 ｜ 并行：
   - 验收：退款额 = 剩余课时 × 单价；待仲裁课次金额不返还且单独列示；退款完成发布 `RefundCompleted`（失败发布 `RefundFailed`），不直接改 `order.status`
   - 关联：US7 场景 1/5、FR-028、FR-030、plan D15
+  - 进度：settlement 半段 `PartialRefundService`（orderNo:refund 幂等）与 `SettlementPortImpl.requestPartialRefund` 已实现，booking 半段 `OrderRefundService` 既有；`PartialRefundServiceTest` 已编写，真库执行待 Docker
 
 - [ ] T062 [M4] 编写幂等与并发专项测试（重复确认、并发确认、MQ 重投、乱序） — `backend/settlement/src/test/java/com/dianshi/settlement/IdempotencyConcurrencyTest.java`
   - 依赖：T054、T060 ｜ 并行：
   - 验收：`mvn -pl settlement test -Dtest=IdempotencyConcurrencyTest` 通过；断言结算流水数恒为 1
   - 关联：FR-023、risk F2
 
-- [ ] T063 [M4] 实现家长端订单详情、消课确认与教师端收入明细页面 — `frontend/src/modules/parent/order/`、`frontend/src/modules/teacher/earnings/`
+- [X] T063 [M4] 实现家长端订单详情、消课确认与教师端收入明细页面 — `frontend/src/modules/parent/order/`、`frontend/src/modules/teacher/earnings/`
   - 依赖：T011、T057、T061 ｜ 并行：
   - 验收：订单页展示已消课/待仲裁/剩余；确认后状态即时更新；收入页展示课时金额、服务费、到手三项
   - 关联：US5、FR-021
+  - 进度：`npm run build`（vue-tsc）0 错误；`npm run smoke:mock` 158 项断言全部通过——订单详情消耗统计、确认后即时更新、409 不可确认、退费剩余课时计算、收入页 gross/platformFee/netAmount 三项分列与 periodNetTotal 汇总
 
 ### C2 追加（事件回写，编号后置以保持既有引用不变）
 
@@ -397,6 +402,7 @@
   - 依赖：T061、T099 ｜ 并行：
   - 验收：伪造签名回调被拒；`FAILED` 回调后 `refund_record.status=FAILED` 且生成补偿待办；同一 `escrowTxnNo` 重复回调只生效一次
   - 关联：FR-028、FR-030、plan D15
+  - 进度：`RefundCallbackService`（SUCCESS→DONE+REFUND_COMPLETED；FAILED→FAILED+fail_code+next_retry_at）已实现并接入 `EscrowCallbackService`；`EscrowCallbackTest` 的 FAILED 期望已同步更新，真库执行待 Docker
 
 ### H8 追加（退款失败重试与人工补偿，编号后置）
 
@@ -404,6 +410,7 @@
   - 依赖：T005、T061、T100 ｜ 并行：
   - 验收：`RefundFailed` 后必写 `fail_code` 与 `next_retry_at`；重试成功转 `DONE` 并发 `RefundCompleted`；连续 3 次失败置 `manual_required=1` 并生成 `ops_case(type=REFUND_COMPENSATION)` 且带 SLA 截止时间；重试期间订单保持 `REFUNDING`，不允许静默终止；对账发现托管退款差额时自动补建工单且不重复补单
   - 关联：FR-028、FR-030、plan D15、risk F10
+  - 进度：`RefundRetryScheduler`（退避重试 + 阈值转人工）、`OpsCaseService`（ops.cases，SLA 24h，未关闭工单复用不重复补单）与 `CompensationTodoPort` 解耦已实现；**包名 `ops/cases` 与任务书 `ops/case` 不同——`case` 为 Java 保留字，无法作为包名**；真库验收待 Docker
 
 ---
 
