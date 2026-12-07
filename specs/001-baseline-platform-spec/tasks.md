@@ -470,10 +470,11 @@
   - 关联：FR-026、FR-027、plan「待定参数」、D17
   - 进度：`TierCalculator` 纯函数已落地（`baseTierOf` 20/50 阈值、`nextTierEffectiveAt` 次月 1 日 00:00Z、`monthlyChange` 无变化返回 empty、`effectiveBaseTier` 生效前/后含降档不回溯、`tierForNewOrder` 权益窗口内取较高档到期回落、`boostOneLevel` T3 封顶）；`TierCalculatorTest` 8/8 通过（`mvn -pl reputation test -Dtest=TierCalculatorTest`）
 
-- [ ] T072 [M5] 实现家长与学生双评页面及教师信用页（积分来源可查看） — `frontend/src/modules/parent/review/`、`frontend/src/modules/teacher/credit/`
+- [X] T072 [M5] 实现家长与学生双评页面及教师信用页（积分来源可查看） — `frontend/src/modules/parent/review/`、`frontend/src/modules/teacher/credit/`
   - 依赖：T011、T069、T071 ｜ 并行：
   - 验收：学生 <12 岁时代评开关出现；教师信用页可查看每笔积分来源、可兑换权益与兑换记录（兑换接口见 T106）
   - 关联：US6、FR-025、FR-027
+  - 进度：`parent/review`（`ReviewPage.vue` 家长/学生双评 + `proxy.ts` `shouldShowProxySwitch` <12 岁显现代评开关、`proxyByGuardian` 置 proxyFlag）、`teacher/credit`（`CreditPage.vue` 积分来源/可兑换权益/兑换记录 + `credit.ts` 来源映射与可兑换判断）；`teacherApi` 增兑还接口、`mockTeacherBackend` 增信用域（422/409 守卫）；`npm run build` 通过、`npm run smoke:mock` 176/176
 
 ### H5 追加（积分兑换，编号后置）
 

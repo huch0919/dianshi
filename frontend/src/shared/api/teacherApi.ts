@@ -11,6 +11,21 @@ export type TeacherProfile = components['schemas']['TeacherProfile']
 export type TeacherProfileUpdate = components['schemas']['TeacherProfileUpdate']
 export type TeacherLesson = components['schemas']['TeacherLesson']
 export type EarningsPage = components['schemas']['EarningsPage']
+export type CreditRedemption = components['schemas']['CreditRedemption']
+export type CreditRedemptionList = components['schemas']['CreditRedemptionList']
+export type CreditItemType = components['schemas']['CreditRedemptionRequest']['itemType']
+
+/**
+ * 积分来源事件（T072 信用页「每笔积分来源可查看」）。
+ * 契约 GET /v1/teacher/credit/redemptions 只返回余额/权益/兑换记录，未定义来源明细；
+ * 该结构为 mock 与后续 credit_event 明细接口约定的扩展载荷。
+ */
+export interface CreditSourceEvent {
+  eventType: string
+  sourceNo: string
+  delta: number
+  occurredAt: string
+}
 
 export interface DevToken {
   token: string
@@ -46,6 +61,21 @@ export function listTeacherLessons(): Promise<TeacherLesson[]> {
 /** GET /v1/teacher/earnings：收入明细（按课次结算台账，gross / platformFee / net 三项分列） */
 export function listEarnings(): Promise<EarningsPage> {
   return apiGet<EarningsPage>('/v1/teacher/earnings')
+}
+
+/** GET /v1/teacher/credit/redemptions：可兑换权益与兑换记录（含当前可用积分） */
+export function listCreditRedemptions(): Promise<CreditRedemptionList> {
+  return apiGet<CreditRedemptionList>('/v1/teacher/credit/redemptions')
+}
+
+/** POST /v1/teacher/credit/redemptions：兑换权益（仅曝光配额/派单优先级/费率档位） */
+export function redeemCredit(itemType: CreditItemType): Promise<CreditRedemption> {
+  return apiPost<CreditRedemption>('/v1/teacher/credit/redemptions', { itemType })
+}
+
+/** GET /v1/teacher/credit/sources：积分来源明细（T072 扩展；mock 提供，真实后端后续接 credit_event） */
+export function listCreditSources(): Promise<CreditSourceEvent[]> {
+  return apiGet<CreditSourceEvent[]>('/v1/teacher/credit/sources')
 }
 
 /** POST /v1/auth/token：开发联调用 token 发放，成功后写入 localStorage */

@@ -29,7 +29,9 @@ await build({
     { in: 'src/shared/api/mockTeacherBackend.ts', out: 'mockTeacherBackend' },
     { in: 'src/modules/teacher/onboarding/status.ts', out: 'status' },
     { in: 'src/shared/api/mockParentBackend.ts', out: 'mockParentBackend' },
-    { in: 'src/modules/parent/matching/relax.ts', out: 'relax' }
+    { in: 'src/modules/parent/matching/relax.ts', out: 'relax' },
+    { in: 'src/modules/parent/review/proxy.ts', out: 'reviewProxy' },
+    { in: 'src/modules/teacher/credit/credit.ts', out: 'credit' }
   ],
   outdir: outDir,
   bundle: true,
@@ -40,6 +42,8 @@ await build({
 
 const mock = await import(pathToFileURL(path.join(outDir, 'mockTeacherBackend.js')).href)
 const statusMod = await import(pathToFileURL(path.join(outDir, 'status.js')).href)
+const proxyMod = await import(pathToFileURL(path.join(outDir, 'reviewProxy.js')).href)
+const creditMod = await import(pathToFileURL(path.join(outDir, 'credit.js')).href)
 
 let passed = 0
 const failures = []
@@ -620,6 +624,80 @@ check(
 )
 assertEq('periodNetTotal = ΣnetAmount', earningsData.periodNetTotal, earningsData.items.reduce((sum, item) => sum + item.netAmount, 0))
 check('settledAt 已记录（家长确认时间）', typeof ledger.settledAt === 'string' && ledger.settledAt.length > 0)
+
+console.log('== 双评与信用积分（T072） ==')
+
+// 代评开关：学生 <12 岁出现
+check('学生 11 岁 → 显示家长代评开关', proxyMod.shouldShowProxySwitch(11) === true)
+check('学生 12 岁 → 不显示代评开关', proxyMod.shouldShowProxySwitch(12) === false)
+check('年龄缺失 → 不显示代评开关', proxyMod.shouldShowProxySwitch(undefined) === false)
+
+// 信用页纯逻辑：来源映射 / 权益标签 / 可兑换判断
+assertEq(
+  '积分来源标签映射（事件 → 可读文案 + 增减分值）',
+  creditMod
+    .buildCreditSources([
+      { eventType: 'LESSON_DONE', sourceNo: 'L1', delta: 10, occurredAt: '2026-11-02T10:00:00Z' }
+    ])
+    .map((s) => [s.label, s.delta]),
+  [['完成课次', 10]]
+)
+assertEq('权益类型标签 FEE_TIER = 费率档位', creditMod.creditItemLabel('FEE_TIER'), '费率档位')
+
+// mock 信用接口：白名单 / 余额 / 同类唯一 / 来源明细
+mock.mockResetCredit()
+const creditList = mock.handleMockRequest('GET', '/v1/teacher/credit/redemptions')
+check('GET credit/redemptions → 200', creditList.status === 200)
+assertEq(
+  '可兑换权益恰为三类',
+  creditList.body.data.items.map((item) => item.itemType).sort(),
+  ['EXPOSURE_QUOTA', 'FEE_TIER', 'PRIORITY_BOOST']
+)
+assertEq('初始可用积分 = 600', creditList.body.data.availablePoints, 600)
+check('canRedeem(EXPOSURE_QUOTA) = true', creditMod.canRedeem(creditList.body.data, 'EXPOSURE_QUOTA') === true)
+
+const creditSourcesRes = mock.handleMockRequest('GET', '/v1/teacher/credit/sources')
+check(
+  'GET credit/sources → 200 且含每笔来源',
+  creditSourcesRes.status === 200 && creditSourcesRes.body.data.length >= 3
+)
+check(
+  '来源含正向与负向分值',
+  creditSourcesRes.body.data.some((item) => item.delta > 0) &&
+    creditSourcesRes.body.data.some((item) => item.delta < 0)
+)
+
+const cashRes = mock.handleMockRequest('POST', '/v1/teacher/credit/redemptions', { itemType: 'CASH' })
+check(
+  '兑换 CASH → 422 / code=CREDIT_ITEM_NOT_ALLOWED',
+  cashRes.status === 422 && cashRes.body.code === 'CREDIT_ITEM_NOT_ALLOWED'
+)
+
+const redeemRes = mock.handleMockRequest('POST', '/v1/teacher/credit/redemptions', {
+  itemType: 'EXPOSURE_QUOTA'
+})
+check(
+  '兑换曝光配额 → 201',
+  redeemRes.status === 201 && redeemRes.body.data.itemType === 'EXPOSURE_QUOTA'
+)
+assertEq('兑换后剩余积分 = 600 − 100', redeemRes.body.data.remainingPoints, 500)
+
+const dupRes = mock.handleMockRequest('POST', '/v1/teacher/credit/redemptions', {
+  itemType: 'EXPOSURE_QUOTA'
+})
+check(
+  '同类权益重复兑换 → 409 / code=CREDIT_ITEM_ACTIVE',
+  dupRes.status === 409 && dupRes.body.code === 'CREDIT_ITEM_ACTIVE'
+)
+
+const listAfterRedeem = mock.handleMockRequest('GET', '/v1/teacher/credit/redemptions')
+assertEq('兑换记录数 = 1', listAfterRedeem.body.data.history.length, 1)
+assertEq('余额回读 = 500', listAfterRedeem.body.data.availablePoints, 500)
+check(
+  'redeemable 对已生效权益返回 false',
+  creditMod.redeemable(listAfterRedeem.body.data, 'EXPOSURE_QUOTA') === false
+)
+mock.mockResetCredit()
 
 rmSync(outDir, { recursive: true, force: true })
 

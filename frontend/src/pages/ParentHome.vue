@@ -25,7 +25,11 @@ const modules: ModuleItem[] = [
       { label: '购买课时包', to: '/parent/order' }
     ]
   },
-  { name: '消课与评价', status: 'M4 接入' },
+  {
+    name: '消课与评价',
+    status: 'M5 已接入',
+    links: [{ label: '家长与学生双评', to: '/parent/review' }]
+  },
   { name: '数据导出', status: 'M6 接入' }
 ]
 
