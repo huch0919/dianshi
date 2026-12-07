@@ -321,11 +321,11 @@
   - 关联：FR-020、FR-023、plan D15
   - 进度：`LedgerGuardTest` 4/4 + `SettlementTableIsolationTest` 1/1 + `LessonStatesTest` 6/6 通过；`uk_lesson_entry (lesson_no, entry_type)` 已在 `db/settlement/V1__settlement_core.sql` 落地，`LedgerGuard` 写库前前置校验（LESSON_SETTLE 必须带 lesson_no / ESCROW_IN 仅 party=ESCROW）
 
-- [ ] T054 [M4] 为消课确认与 T+1 结算接入幂等（`{orderNo}:confirm:{lessonNo}`、`{orderNo}:settle:{lessonNo}`） — `backend/booking/src/main/java/com/dianshi/booking/app/ConfirmIdempotency.java`、`backend/settlement/src/main/java/com/dianshi/settlement/settle/SettleIdempotency.java`
+- [X] T054 [M4] 为消课确认与 T+1 结算接入幂等（`{orderNo}:confirm:{lessonNo}`、`{orderNo}:settle:{lessonNo}`） — `backend/booking/src/main/java/com/dianshi/booking/app/ConfirmIdempotency.java`、`backend/settlement/src/main/java/com/dianshi/settlement/settle/SettleIdempotency.java`
   - 依赖：T004、T053 ｜ 并行：
   - 验收：并发两次确认 + MQ 重投一次，`settlement_ledger` 仅一条 `LESSON_SETTLE`
   - 关联：FR-023、SC-009、plan D4
-  - 进度：幂等键类已落地（`ConfirmIdempotency` / `SettleIdempotency`）并被确认与结算链路使用；真库并发用例 `IdempotencyConcurrencyTest` 待 Docker 可用后补齐执行
+  - 进度：`ConfirmIdempotency`（`{orderNo}:confirm:{lessonNo}`）与 `SettleIdempotency`（`{orderNo}:settle:{lessonNo}` / `{orderNo}:fee:{lessonNo}`）已接入；`IdempotencyConcurrencyTest` 3/3 通过——8 线程并发确认后 LESSON_SETTLE=1/PLATFORM_FEE=1/SETTLE_COMPLETED outbox=1，3 次重投仍为 1 条
 
 - [ ] T055 [M4] 为资金动作加审计：确认、结算、退款、对账差异全量留痕 — `backend/settlement/src/main/java/com/dianshi/settlement/audit/SettlementAuditListener.java`
   - 依赖：T005、T054 ｜ 并行：
@@ -370,7 +370,7 @@
   - 依赖：T054、T060 ｜ 并行：
   - 验收：`mvn -pl settlement test -Dtest=IdempotencyConcurrencyTest` 通过；断言结算流水数恒为 1
   - 关联：FR-023、risk F2
-  - 进度：`IdempotencyConcurrencyTest` 已编写（8 线程并发确认、3 次重投、乱序两课次，断言 LESSON_SETTLE 恒为 1 条且 outbox 仅 1 条）；本机 Docker/Testcontainers 引擎持续返回 400 代理错误，执行验收待环境稳定
+  - 进度：`IdempotencyConcurrencyTest` 3/3 通过（8 线程并发确认、3 次重投、乱序两课次，断言 LESSON_SETTLE 恒为 1 条且 outbox 仅 1 条）；依赖 T060 的真库验收尚未完成，按依赖规则暂不勾选
 
 - [X] T063 [M4] 实现家长端订单详情、消课确认与教师端收入明细页面 — `frontend/src/modules/parent/order/`、`frontend/src/modules/teacher/earnings/`
   - 依赖：T011、T057、T061 ｜ 并行：
