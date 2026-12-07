@@ -64,7 +64,7 @@ public class LessonConfirmService {
             throws Throwable {
         Order order = requireOwnedOrder(orderNo, guardianAccountId);
         return idempotencyEngine.execute(
-                orderNo + ":confirm:" + lessonNo,
+                ConfirmIdempotency.confirmKey(orderNo, lessonNo),
                 "LESSON",
                 sha256(requestBody),
                 LessonView.class,
