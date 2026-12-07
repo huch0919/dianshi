@@ -4,6 +4,7 @@ import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -34,6 +35,13 @@ public class JdbcAccountActionRepository implements AccountActionRepository {
             UPDATE account_action
             SET status = ?, reviewer_id = ?, reviewed_at = ?
             WHERE action_no = ?
+            """;
+    private static final String ACTIVE_ENFORCEMENTS_SQL = """
+            SELECT id, action_no, target_no, action_type, status, reason,
+                   requester_id, reviewer_id, created_at, reviewed_at
+            FROM account_action
+            WHERE status = 'APPROVED' AND action_type IN ('FREEZE', 'REMOVE')
+            ORDER BY id
             """;
 
     private static final RowMapper<AccountAction> MAPPER = (rs, rowNum) -> {
@@ -97,6 +105,11 @@ public class JdbcAccountActionRepository implements AccountActionRepository {
     public int markReviewed(String actionNo, AccountAction.Status status, long reviewerId, Instant reviewedAt) {
         return jdbcTemplate.update(MARK_REVIEWED_SQL, status.name(), reviewerId,
                 Timestamp.from(reviewedAt), actionNo);
+    }
+
+    @Override
+    public List<AccountAction> findActiveEnforcements() {
+        return jdbcTemplate.query(ACTIVE_ENFORCEMENTS_SQL, MAPPER);
     }
 
     private static Instant toInstant(Timestamp timestamp) {

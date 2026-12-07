@@ -161,5 +161,13 @@ class ActionAuditServiceTest {
             }
             return 0;
         }
+
+        @Override
+        public List<AccountAction> findActiveEnforcements() {
+            return actions.stream()
+                    .filter(a -> a.status() == AccountAction.Status.APPROVED)
+                    .filter(a -> a.actionType().requiresDualReview())
+                    .toList();
+        }
     }
 }

@@ -600,10 +600,11 @@
   - 关联：US9 场景 1/场景 5、FR-039、risk A5
   - 进度：`ReviewAnomalyQuery`（DEVICE_CLUSTER 阈值 3、RELATED_PARTY、NO_FULFILLMENT 均带判定依据）+ `ReviewSignalPort` + `QualityMetrics`/`QualityMetricsPort`（T111 同源口径）；`ReviewAnomalyQueryTest` 4/4 通过
 
-- [ ] T089 [M7] 实现降权/冻结/清退并即时影响推荐与结算 — `backend/ops/src/main/java/com/dianshi/ops/action/AccountActionService.java`
+- [X] T089 [M7] 实现降权/冻结/清退并即时影响推荐与结算 — `backend/ops/src/main/java/com/dianshi/ops/action/AccountActionService.java`
   - 依赖：T023、T087 ｜ 并行：
   - 验收：冻结后 1 分钟内 ES 零命中；在途课时包按未消课部分进入退款流程
   - 关联：US9 场景 4、FR-041
+  - 进度：`AccountActionService` 实现 `AccountStatePort`——冻结/清退经 `TeacherSearchAdminPort` 移出索引并经 `InFlightRefundPort` 发起未消课退款；降权仅降低排序权重。`@Scheduled(fixedDelay=30000)` 兜底重放已生效处置单（<1 分钟，端口幂等）；`AccountActionRepository.findActiveEnforcements()` + JDBC 查询。`AccountActionServiceTest` 3/3 通过（冻结后检索零命中且触发退款、兜底任务只重放 APPROVED 的冻结/清退、降权不退款）
 
 - [ ] T090 [M7] 实现教师全量导出编排（ops 聚合各域端口，不跨域直查），含 24 小时下载凭证 — `backend/ops/src/main/java/com/dianshi/ops/export/TeacherExportOrchestrator.java`
   - 依赖：T023、T070、T101、T102、T103、T104、T105 ｜ 并行：
