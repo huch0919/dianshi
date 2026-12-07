@@ -370,6 +370,7 @@
   - 依赖：T054、T060 ｜ 并行：
   - 验收：`mvn -pl settlement test -Dtest=IdempotencyConcurrencyTest` 通过；断言结算流水数恒为 1
   - 关联：FR-023、risk F2
+  - 进度：`IdempotencyConcurrencyTest` 已编写（8 线程并发确认、3 次重投、乱序两课次，断言 LESSON_SETTLE 恒为 1 条且 outbox 仅 1 条）；本机 Docker/Testcontainers 引擎持续返回 400 代理错误，执行验收待环境稳定
 
 - [X] T063 [M4] 实现家长端订单详情、消课确认与教师端收入明细页面 — `frontend/src/modules/parent/order/`、`frontend/src/modules/teacher/earnings/`
   - 依赖：T011、T057、T061 ｜ 并行：
