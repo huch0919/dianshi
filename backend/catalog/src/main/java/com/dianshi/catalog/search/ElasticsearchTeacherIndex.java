@@ -71,6 +71,20 @@ public class ElasticsearchTeacherIndex implements TeacherIndexPort {
         }
     }
 
+    @Override
+    public void downweightTeacher(String teacherNo) {
+        try {
+            client.update(update -> update.index(INDEX).id(teacherNo)
+                    .doc(java.util.Map.of("downweighted", true)), Map.class);
+        } catch (ElasticsearchException e) {
+            if (e.status() != 404) {
+                log.warn("教师降权失败（不影响业务主流程）teacherNo={} status={}", teacherNo, e.status(), e);
+            }
+        } catch (Exception e) {
+            log.warn("教师降权失败（不影响业务主流程）teacherNo={}", teacherNo, e);
+        }
+    }
+
     /** location 需 geo_point 映射才能支撑后续空间检索；并发建索引的 already_exists 冲突忽略。 */
     private void ensureIndex() throws IOException {
         if (client.indices().exists(exists -> exists.index(INDEX)).value()) {

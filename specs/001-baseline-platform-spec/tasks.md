@@ -606,15 +606,17 @@
   - 关联：US9 场景 4、FR-041
   - 进度：`AccountActionService` 实现 `AccountStatePort`——冻结/清退经 `TeacherSearchAdminPort` 移出索引并经 `InFlightRefundPort` 发起未消课退款；降权仅降低排序权重。`@Scheduled(fixedDelay=30000)` 兜底重放已生效处置单（<1 分钟，端口幂等）；`AccountActionRepository.findActiveEnforcements()` + JDBC 查询。`AccountActionServiceTest` 3/3 通过（冻结后检索零命中且触发退款、兜底任务只重放 APPROVED 的冻结/清退、降权不退款）
 
-- [ ] T090 [M7] 实现教师全量导出编排（ops 聚合各域端口，不跨域直查），含 24 小时下载凭证 — `backend/ops/src/main/java/com/dianshi/ops/export/TeacherExportOrchestrator.java`
+- [X] T090 [M7] 实现教师全量导出编排（ops 聚合各域端口，不跨域直查），含 24 小时下载凭证 — `backend/ops/src/main/java/com/dianshi/ops/export/TeacherExportOrchestrator.java`
   - 依赖：T023、T070、T101、T102、T103、T104、T105 ｜ 并行：
   - 验收：教师导出含资质、评价、成交、积分四类明细且与各域逐条一致；不含其他教师数据；`export_task.file_digest` 与下载文件一致；ops 无业务库 DataSource 配置（启动期断言）
   - 关联：US 导出、FR-035、SC-011、宪法 VII、plan D16
+  - 进度：`V21__export_task.sql` + `ExportTask`/`ExportTaskRepository`/`JdbcExportTaskRepository`/`DomainExportPort`/`ExportFileStore` + `TeacherExportOrchestrator`（四类明细经端口聚合、主体与行内 teacherNo 校验、SHA-256 摘要、24h 下载凭证）；`OpsDataSourceGuard` 启动期扫描 ops 组件禁止注入业务库数据源；bootstrap 新增 catalog/reputation/booking 导出适配器。`TeacherExportOrchestratorTest` 4/4 通过（四类 rowCount 一致、file_digest 与下载文件一致、他人数据拒绝、凭证校验与过期、启动期断言通过）
 
-- [ ] T091 [M7] 实现家长侧导出编排（档案、订单、评价），汇总各域裁剪结果 — `backend/ops/src/main/java/com/dianshi/ops/export/GuardianExportOrchestrator.java`
+- [X] T091 [M7] 实现家长侧导出编排（档案、订单、评价），汇总各域裁剪结果 — `backend/ops/src/main/java/com/dianshi/ops/export/GuardianExportOrchestrator.java`
   - 依赖：T031、T090、T102、T104、T105 ｜ 并行：
   - 验收：导出中含 `minorMasked=true` 与 `blockedFields`（真实姓名、精确住址、证件号、行程轨迹），其余字段完整；`blockedFields` 取各域并集，不重复判定
   - 关联：FR-035、FR-038、宪法 VIII
+  - 进度：`GuardianExportOrchestrator` 聚合 demand/booking/reputation 三类切片，`minorMasked` 与 `blockedFields` 按LinkedHashSet 去重并集；bootstrap 新增 demand profile 导出适配器。`GuardianExportOrchestratorTest` 1/1 通过（minorMasked=true、四类 blockedFields 并集去重、file_digest 与文件一致）
 
 - [X] T092 [M7] 实现未成年人数据管控：字段白名单、单独授权、撤回后停用 — `backend/demand/src/main/java/com/dianshi/demand/privacy/MinorDataGuard.java`
   - 依赖：T018、T030 ｜ 并行：

@@ -13,4 +13,7 @@ public interface TeacherIndexPort {
 
     /** 从索引移除教师（不存在时静默）。 */
     void removeTeacher(String teacherNo);
+
+    /** 降权：降低该教师在检索结果中的排序权重（不存在时静默）。 */
+    void downweightTeacher(String teacherNo);
 }
