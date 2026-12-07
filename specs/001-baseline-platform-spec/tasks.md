@@ -536,10 +536,11 @@
   - 关联：US8 场景 1、FR-031
   - 进度：`GeoRecallTest` 3/3 通过（haversine 距离 1°≈111.2km/北京—东京误差<5%、radius_m 超界零命中、radius 为空回落调用方半径、非法坐标跳过）；`EsTeacherRecall` 教师侧半径过滤改用 `GeoRecall.withinRadius`
 
-- [ ] T079 [M6] 实现共享教室预约与冲突提示 — `backend/safety/src/main/java/com/dianshi/safety/room/RoomBookingService.java`
+- [X] T079 [M6] 实现共享教室预约与冲突提示 — `backend/safety/src/main/java/com/dianshi/safety/room/RoomBookingService.java`
   - 依赖：T077、T046 ｜ 并行：
   - 验收：同时段二次预约返回 `409` 并给出最近可用时段
   - 关联：US8 场景 2、FR-032
+  - 进度：`RoomBooking`/`RoomBookingRepository`/`JdbcRoomBookingRepository` + `RoomBookingService`（重叠判定 + `nearestAvailableSlot` + `uk_room_slot` 并发冲突转 409）；`RoomBookingServiceTest` 4/4 通过
 
 - [ ] T080 [M6] 实现行程共享与定位打卡（首访强制，含半径校验） — `backend/safety/src/main/java/com/dianshi/safety/trip/CheckinService.java`
   - 依赖：T078 ｜ 并行：
