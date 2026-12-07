@@ -112,6 +112,19 @@ public class OrderRepository {
                 SELECT_SQL + " WHERE teacher_id = ? ORDER BY created_at DESC", ROW_MAPPER, teacherId);
     }
 
+    /** 监护人账号名下订单（导出端口使用，T104）。 */
+    public List<Order> listByGuardian(long guardianAccountId) {
+        return jdbcTemplate.query(
+                SELECT_SQL + " WHERE guardian_account_id = ? ORDER BY created_at DESC",
+                ROW_MAPPER, guardianAccountId);
+    }
+
+    /** 学生名下订单（导出端口使用，T104）。 */
+    public List<Order> listByStudent(long studentId) {
+        return jdbcTemplate.query(
+                SELECT_SQL + " WHERE student_id = ? ORDER BY created_at DESC", ROW_MAPPER, studentId);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private static Timestamp toTimestamp(Instant instant) {

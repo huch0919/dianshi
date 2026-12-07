@@ -624,30 +624,35 @@
 
 ### H1 追加（域内只读导出端口，编号后置）
 
-- [ ] T101 [M7] 暴露 identity 只读导出端口：监护授权与 PII 元数据 — `backend/identity/src/main/java/com/dianshi/identity/export/ConsentExportController.java`
+- [X] T101 [M7] 暴露 identity 只读导出端口：监护授权与 PII 元数据 — `backend/identity/src/main/java/com/dianshi/identity/export/ConsentExportController.java`
   - 依赖：T017 ｜ 并行：是
   - 验收：仅返回该 `subjectNo` 的授权记录；解密失败时只返回元数据不含明文；`X-Internal-Token` 无效返回 401
   - 关联：FR-035、plan D16
+  - 进度：新增公共 `ExportSlice`/`InternalTokenGuard`/`SubjectType`（platform-common）与 `ConsentExportController`；`GuardianConsentRepository.findByPersonRef`。`ConsentExportControllerTest` 3/3 通过——无效/缺失令牌 401、仅返回 `PS-{subjectNo}` 的授权、解密失败返回 `decryptStatus=FAILED` 且无明文/密文外泄
 
-- [ ] T102 [M7] 暴露 demand 只读导出端口：学生档案与需求档案 — `backend/demand/src/main/java/com/dianshi/demand/export/ProfileExportController.java`
+- [X] T102 [M7] 暴露 demand 只读导出端口：学生档案与需求档案 — `backend/demand/src/main/java/com/dianshi/demand/export/ProfileExportController.java`
   - 依赖：T030 ｜ 并行：是
   - 验收：未成年人切片返回 `minorMasked=true` 与 `blockedFields`；不返回其他监护人的档案
   - 关联：FR-035、FR-038
+  - 进度：`ProfileExportController` + `StudentProfileRepository.listByGuardianAccountId` + `DemandProfileRepository.findAllByStudentId`；`ProfileExportControllerTest` 3/3 通过——未成年人 `minorMasked=true` 且 `blockedFields` 为 `MinorDataGuard.MINOR_BLOCKED_FIELDS`、成年人不裁剪、仅查该学号不触碰其他监护人
 
-- [ ] T103 [M7] 暴露 catalog 只读导出端口：教师档案、资质、时段、单价 — `backend/catalog/src/main/java/com/dianshi/catalog/export/TeacherExportController.java`
+- [X] T103 [M7] 暴露 catalog 只读导出端口：教师档案、资质、时段、单价 — `backend/catalog/src/main/java/com/dianshi/catalog/export/TeacherExportController.java`
   - 依赖：T023 ｜ 并行：是
   - 验收：仅返回本教师数据；不含订单与评价（出现跨域字段即失败）
   - 关联：FR-035、宪法 VII
+  - 进度：`TeacherExportController` + `CredentialRepository.listByTeacherNo`；`TeacherExportControllerTest` 3/3 通过——档案+资质两行、跨域字段（order/review/settle/amount）扫描为零、教师不存在 404、非教师主体空切片
 
-- [ ] T104 [M7] 暴露 booking 只读导出端口：订单、课次、消课记录（不含资金流水） — `backend/booking/src/main/java/com/dianshi/booking/export/TransactionExportController.java`
+- [X] T104 [M7] 暴露 booking 只读导出端口：订单、课次、消课记录（不含资金流水） — `backend/booking/src/main/java/com/dianshi/booking/export/TransactionExportController.java`
   - 依赖：T047 ｜ 并行：是
   - 验收：返回订单与课次明细；响应中不出现任何资金金额字段（`settlement_ledger` 字段名扫描为零）
   - 关联：FR-035、plan D2
+  - 进度：`TransactionExportController` + `OrderRepository.listByGuardian/listByStudent`；`TransactionExportControllerTest` 2/2 通过——订单+课次明细、金额/单价/平台费/结算流水字段扫描为零、学生主体经学号解析 id
 
-- [ ] T105 [M7] 暴露 reputation 只读导出端口：评价与积分快照 — `backend/reputation/src/main/java/com/dianshi/reputation/export/FeedbackExportController.java`
+- [X] T105 [M7] 暴露 reputation 只读导出端口：评价与积分快照 — `backend/reputation/src/main/java/com/dianshi/reputation/export/FeedbackExportController.java`
   - 依赖：T070 ｜ 并行：是
   - 验收：返回评价明细与快照序列；家长身份脱敏（仅昵称哈希）；积分无金额字段
   - 关联：FR-035、FR-036
+  - 进度：`FeedbackExportController` + `TeacherIdPort` + `CreditLedgerRepository.findSnapshotsByTeacher`；`FeedbackExportControllerTest` 2/2 通过——评价明细与快照序列、评价人仅 16 位 SHA-256 哈希、无金额/结算字段、教师不存在 404
 
 - [X] T093 [M7] 实现学科类黑名单拦截（需求创建与订单创建双入口） — `backend/demand/src/main/java/com/dianshi/demand/guard/SubjectBlacklistGuard.java`
   - 依赖：T032、T047 ｜ 并行：

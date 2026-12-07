@@ -104,6 +104,12 @@ public class DemandProfileRepository {
         return rows.stream().findFirst();
     }
 
+    /** 学生的全部需求版本（导出端口使用，T102）。 */
+    public List<DemandProfile> findAllByStudentId(long studentId) {
+        return jdbcTemplate.query(
+                SELECT_SQL + " WHERE student_id = ? ORDER BY version", this::mapDemand, studentId);
+    }
+
     /** 需求版本链的最新版本（含已失效，供更新定位）。 */
     public Optional<DemandProfile> findByDemandNoLatest(String demandNo) {
         List<DemandProfile> rows = jdbcTemplate.query(

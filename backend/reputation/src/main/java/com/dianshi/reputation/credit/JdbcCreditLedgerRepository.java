@@ -46,6 +46,12 @@ public class JdbcCreditLedgerRepository implements CreditLedgerRepository {
             ORDER BY snapshot_at DESC
             LIMIT 1
             """;
+    private static final String SELECT_SNAPSHOTS_SQL = """
+            SELECT id, teacher_id, snapshot_at, score, exposure_quota, priority_level, fee_tier
+            FROM credit_snapshot
+            WHERE teacher_id = ?
+            ORDER BY snapshot_at
+            """;
     private static final String UPSERT_SNAPSHOT_SQL = """
             INSERT INTO credit_snapshot (teacher_id, snapshot_at, score, exposure_quota, priority_level, fee_tier)
             VALUES (?, ?, ?, ?, ?, ?)
@@ -117,6 +123,11 @@ public class JdbcCreditLedgerRepository implements CreditLedgerRepository {
         Instant effectiveBefore = before == null ? Instant.now() : before;
         return jdbcTemplate.query(SELECT_LATEST_SNAPSHOT_SQL, SNAPSHOT_MAPPER,
                 teacherId, Timestamp.from(effectiveBefore)).stream().findFirst();
+    }
+
+    @Override
+    public List<CreditSnapshot> findSnapshotsByTeacher(long teacherId) {
+        return jdbcTemplate.query(SELECT_SNAPSHOTS_SQL, SNAPSHOT_MAPPER, teacherId);
     }
 
     @Override

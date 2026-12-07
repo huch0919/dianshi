@@ -106,6 +106,12 @@ public class StudentProfileRepository {
         return rows.stream().findFirst();
     }
 
+    /** 监护人名下全部学生档案（导出端口使用，T102）。 */
+    public List<StudentProfile> listByGuardianAccountId(long guardianAccountId) {
+        return jdbcTemplate.query(SELECT_SQL + " WHERE guardian_account_id = ? ORDER BY id",
+                ROW_MAPPER, guardianAccountId);
+    }
+
     private static Instant toInstant(Timestamp timestamp) {
         return timestamp == null ? null : timestamp.toInstant();
     }

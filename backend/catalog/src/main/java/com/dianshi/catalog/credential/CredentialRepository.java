@@ -49,6 +49,11 @@ public class CredentialRepository {
                 .findFirst();
     }
 
+    /** 教师名下全部资质材料（导出端口使用，T103）。 */
+    public java.util.List<CredentialRecord> listByTeacherNo(String teacherNo) {
+        return jdbcTemplate.query(SELECT + " WHERE teacher_no = ? ORDER BY id", this::map, teacherNo);
+    }
+
     private CredentialRecord map(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
         return new CredentialRecord(
                 rs.getString("credential_no"),

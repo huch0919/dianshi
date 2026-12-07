@@ -22,6 +22,9 @@ public interface CreditLedgerRepository {
     /** 最近一次快照（回放起点；无快照从 0 分起算）。 */
     Optional<CreditSnapshot> findLatestSnapshot(long teacherId, Instant before);
 
+    /** 教师全部快照（快照序列，导出端口使用，T105）。 */
+    List<CreditSnapshot> findSnapshotsByTeacher(long teacherId);
+
     /** 写入快照（周期生成）。 */
     CreditSnapshot saveSnapshot(CreditSnapshot snapshot);
 }

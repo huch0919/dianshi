@@ -34,6 +34,12 @@ public class GuardianConsentRepository {
             FROM pii_guardian_consent
             WHERE consent_ref = ?
             """;
+    private static final String SELECT_BY_PERSON_REF_SQL = """
+            SELECT consent_ref, person_ref, scope, granted_at, revoked_at, channel
+            FROM pii_guardian_consent
+            WHERE person_ref = ?
+            ORDER BY granted_at, id
+            """;
 
     private static final RowMapper<GuardianConsentRecord> ROW_MAPPER = (rs, rowNum) -> new GuardianConsentRecord(
             rs.getString("consent_ref"),
@@ -83,6 +89,11 @@ public class GuardianConsentRepository {
         List<GuardianConsentRecord> records =
                 jdbcTemplate.query(SELECT_BY_CONSENT_REF_SQL, ROW_MAPPER, consentRef);
         return records.stream().findFirst();
+    }
+
+    /** 按人员引用查询其全部授权记录（导出端口使用，T101）。 */
+    public List<GuardianConsentRecord> findByPersonRef(String personRef) {
+        return jdbcTemplate.query(SELECT_BY_PERSON_REF_SQL, ROW_MAPPER, personRef);
     }
 
     private static Instant toInstant(LocalDateTime utc) {
