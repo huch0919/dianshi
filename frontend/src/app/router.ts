@@ -13,6 +13,7 @@ import ProfilePage from '../modules/teacher/profile/ProfilePage.vue'
 import EarningsPage from '../modules/teacher/earnings/EarningsPage.vue'
 import CreditPage from '../modules/teacher/credit/CreditPage.vue'
 import TeacherSafetyCenterPage from '../modules/teacher/safety/SafetyCenterPage.vue'
+import OpsHome from '../modules/ops/OpsHome.vue'
 import { resolveRole, type AppRole } from './roles'
 
 declare module 'vue-router' {
@@ -39,7 +40,8 @@ export const router = createRouter({
     { path: '/teacher/profile', component: ProfilePage, meta: { role: 'TEACHER', title: '教师档案' } },
     { path: '/teacher/earnings', component: EarningsPage, meta: { role: 'TEACHER', title: '收入明细' } },
     { path: '/teacher/credit', component: CreditPage, meta: { role: 'TEACHER', title: '信用与积分' } },
-    { path: '/teacher/safety', component: TeacherSafetyCenterPage, meta: { role: 'TEACHER', title: '安全中心' } }
+    { path: '/teacher/safety', component: TeacherSafetyCenterPage, meta: { role: 'TEACHER', title: '安全中心' } },
+    { path: '/ops', component: OpsHome, meta: { role: 'OPS', title: '运营工作台' } }
   ]
 })
 

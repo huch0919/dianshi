@@ -668,10 +668,11 @@
   - 关联：US7、FR-028、FR-029
   - 进度：`V22__teacher_switch.sql` + `TeacherSwitch`/`TeacherSwitchRepository`/`JdbcTeacherSwitchRepository` + `SwitchTeacherService`（五类原因码、未消课退款复用 `OrderRefundService`、待仲裁金额单列、同包换师计数、教师端 `SwitchNotice` 仅四字段）；`SwitchTeacherServiceTest` 3/3 通过
 
-- [ ] T095 [M7] 实现运营端页面：待审资质、异常评价、纠纷工单、处置记录 — `frontend/src/modules/ops/`
+- [X] T095 [M7] 实现运营端页面：待审资质、异常评价、纠纷工单、处置记录 — `frontend/src/modules/ops/`
   - 依赖：T011、T088、T089 ｜ 并行：
   - 验收：四个列表可打开；处置操作必须填写理由才可提交
   - 关联：US9
+  - 进度：`frontend/src/modules/ops/OpsHome.vue`（四 Tab 列表 + 处置表单）+ `action.ts`（理由必填校验、冻结/清退双人复核提示）+ `mockOpsBackend.ts`；`router.ts` 增 `/ops`、`roles.ts` 增 `OPS`、`http.ts` 路由 `/v1/ops/**`。`npm run build` 通过；`npm run smoke:mock` 205/205 通过（四个列表可打开、理由为空提交 400/40000、冻结 PENDING_REVIEW、降权 APPROVED、处置记录累计）
 
 - [ ] T096 [M7] 按 quickstart 全链路回归并做峰值压测（50 QPS，匹配 p95 ≤ 800ms） — `specs/001-baseline-platform-spec/quickstart.md`
   - 依赖：T083、T095 ｜ 并行：

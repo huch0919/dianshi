@@ -32,7 +32,9 @@ await build({
     { in: 'src/modules/parent/matching/relax.ts', out: 'relax' },
     { in: 'src/modules/parent/review/proxy.ts', out: 'reviewProxy' },
     { in: 'src/modules/teacher/credit/credit.ts', out: 'credit' },
-    { in: 'src/modules/teacher/safety/sos.ts', out: 'sos' }
+    { in: 'src/modules/teacher/safety/sos.ts', out: 'sos' },
+    { in: 'src/shared/api/mockOpsBackend.ts', out: 'mockOpsBackend' },
+    { in: 'src/modules/ops/action.ts', out: 'opsAction' }
   ],
   outdir: outDir,
   bundle: true,
@@ -772,6 +774,52 @@ const sosBadCoords = parent.handleLessonDomainRequest(
   { lessonNo: lesson1No }
 )
 check('SOS 缺坐标 → 422', sosBadCoords.status === 422 && sosBadCoords.body.code === 42200)
+
+console.log('== 运营端（T095：四个列表 + 处置理由必填） ==')
+
+const ops = await import(pathToFileURL(path.join(outDir, 'mockOpsBackend.js')).href)
+const opsAction = await import(pathToFileURL(path.join(outDir, 'opsAction.js')).href)
+
+// 纯校验逻辑：理由必填、冻结/清退双人复核
+assertEq('缺少目标 → 请选择处置对象',
+  opsAction.validateAction({ targetNo: '', actionType: 'DOWNWEIGHT', reason: 'x' }), '请选择处置对象')
+assertEq('缺少理由 → 处置必须填写理由',
+  opsAction.validateAction({ targetNo: 'T001', actionType: 'FREEZE', reason: '  ' }), '处置必须填写理由')
+check('理由为空不可提交', opsAction.canSubmitAction({ targetNo: 'T001', actionType: 'DOWNWEIGHT', reason: '' }) === false)
+check('理由与目标齐全可提交',
+  opsAction.canSubmitAction({ targetNo: 'T001', actionType: 'DOWNWEIGHT', reason: '刷分' }) === true)
+check('冻结需双人复核', opsAction.requiresDualReview('FREEZE') === true)
+check('降权无需双人复核', opsAction.requiresDualReview('DOWNWEIGHT') === false)
+
+// 四个列表可打开
+ops.mockResetOps()
+const opsTeachers = ops.handleOpsMockRequest('GET', '/v1/ops/teachers/pending')
+check('待审资质列表可打开（≥2 条）', opsTeachers.status === 200 && opsTeachers.body.data.items.length >= 2)
+const opsReviews = ops.handleOpsMockRequest('GET', '/v1/ops/reviews/anomalies')
+check('异常评价列表可打开（≥1 条）', opsReviews.status === 200 && opsReviews.body.data.items.length >= 1)
+const opsDisputes = ops.handleOpsMockRequest('GET', '/v1/ops/disputes')
+check('纠纷工单列表可打开（≥1 条）', opsDisputes.status === 200 && opsDisputes.body.data.items.length >= 1)
+const opsActionsBefore = ops.handleOpsMockRequest('GET', '/v1/ops/actions')
+check('处置记录列表可打开（≥1 条）', opsActionsBefore.status === 200 && opsActionsBefore.body.data.items.length >= 1)
+
+// 处置必须填写理由
+const opsNoReason = ops.handleOpsMockRequest('POST', '/v1/ops/actions', {
+  targetNo: 'T20260009', actionType: 'FREEZE', reason: '   '
+})
+check('处置理由为空 → 400 / code=40000', opsNoReason.status === 400 && opsNoReason.body.code === 40000)
+
+// 冻结提交 → 待双人复核；降权 → 立即生效
+const opsFreeze = ops.handleOpsMockRequest('POST', '/v1/ops/actions', {
+  targetNo: 'T20260009', actionType: 'FREEZE', reason: '多次骚扰家长'
+})
+check('冻结处置 → 201 / PENDING_REVIEW', opsFreeze.status === 201 && opsFreeze.body.data.status === 'PENDING_REVIEW')
+const opsDownweight = ops.handleOpsMockRequest('POST', '/v1/ops/actions', {
+  targetNo: 'T20260010', actionType: 'DOWNWEIGHT', reason: '异常评分集中'
+})
+check('降权处置 → 201 / APPROVED', opsDownweight.status === 201 && opsDownweight.body.data.status === 'APPROVED')
+const opsActionsAfter = ops.handleOpsMockRequest('GET', '/v1/ops/actions')
+assertEq('处置记录累计 +2', opsActionsAfter.body.data.items.length, opsActionsBefore.body.data.items.length + 2)
+ops.mockResetOps()
 
 rmSync(outDir, { recursive: true, force: true })
 

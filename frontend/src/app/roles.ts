@@ -1,4 +1,4 @@
-export type AppRole = 'PARENT' | 'TEACHER'
+export type AppRole = 'PARENT' | 'TEACHER' | 'OPS'
 
 const ROLE_KEY = 'dianshi.role'
 
@@ -9,5 +9,7 @@ export function resolveRole(role: AppRole): AppRole {
 
 export function currentRole(): AppRole {
   const stored = localStorage.getItem(ROLE_KEY)
-  return stored === 'TEACHER' ? 'TEACHER' : 'PARENT'
+  if (stored === 'TEACHER') return 'TEACHER'
+  if (stored === 'OPS') return 'OPS'
+  return 'PARENT'
 }

@@ -10,6 +10,7 @@
  */
 import { handleMockRequest } from './mockTeacherBackend'
 import { handleMockRequest as handleParentMockRequest } from './mockParentBackend'
+import { handleOpsMockRequest } from './mockOpsBackend'
 
 export interface ApiResult<T> {
   code: number
@@ -105,9 +106,11 @@ function parseEnvelope<T>(status: number, payload: unknown, fallbackMessage = 'è
 
 async function request<T>(method: HttpMethod, path: string, body?: unknown, opts?: RequestOptions): Promise<T> {
   if (USE_MOCK) {
-    const res = path.startsWith('/v1/teacher/')
-      ? handleMockRequest(method, path, body)
-      : handleParentMockRequest(method, path, body)
+    const res = path.startsWith('/v1/ops/')
+      ? handleOpsMockRequest(method, path, body)
+      : path.startsWith('/v1/teacher/')
+        ? handleMockRequest(method, path, body)
+        : handleParentMockRequest(method, path, body)
     return parseEnvelope<T>(res.status, res.body)
   }
 
