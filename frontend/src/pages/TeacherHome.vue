@@ -27,6 +27,11 @@ const modules: ModuleItem[] = [
     status: 'M5 已接入',
     links: [{ label: '信用与积分', to: '/teacher/credit' }]
   },
+  {
+    name: '线下与安全',
+    status: 'M6 已接入',
+    links: [{ label: '安全中心', to: '/teacher/safety' }]
+  },
   { name: '数据导出', status: 'M6 接入' }
 ]
 </script>

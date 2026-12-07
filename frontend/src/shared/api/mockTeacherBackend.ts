@@ -294,7 +294,7 @@ export class MockTeacherBackend {
       return this.listCreditSources()
     }
     // 课次与收入域委托家长端 mock（订单/课次数据所在地）
-    const lessonDomain = handleLessonDomainRequest(method, path)
+    const lessonDomain = handleLessonDomainRequest(method, path, body)
     if (lessonDomain) {
       return lessonDomain
     }

@@ -560,10 +560,11 @@
   - 关联：FR-019、plan「待定参数·保险」、research R2
   - 进度：`V18__policy_binding.sql` + `Policy`/`PolicyRepository`/`JdbcPolicyRepository` + `PolicyBindingService`（线下自动绑定且幂等、保费 100 bps 从服务费列支、`computeCharge` 保证合计 ≤ platformFeeBps）；`PolicyBindingServiceTest` 4/4 通过
 
-- [ ] T083 [M6] 实现线下匹配与安全中心页面（打卡、行程共享、求助入口） — `frontend/src/modules/parent/safety/`、`frontend/src/modules/teacher/safety/`
+- [X] T083 [M6] 实现线下匹配与安全中心页面（打卡、行程共享、求助入口） — `frontend/src/modules/parent/safety/`、`frontend/src/modules/teacher/safety/`
   - 依赖：T011、T079、T081 ｜ 并行：
   - 验收：教师端可打卡并开启行程共享；家长端可查看预计到达时间；求助按钮二次确认后触发
   - 关联：US8
+  - 进度：教师端 `SafetyCenterPage`（行程共享开关、打卡、SOS 二次确认）+ `sos.ts`（二次确认状态机）；家长端 `SafetyCenterPage`（行程共享与预计到达时间）；mock 增 `trip-share`/`checkin`/`sos`/`parent trip` 路由；`npm run build` 通过、`npm run smoke:mock` 191/191
 
 ---
 

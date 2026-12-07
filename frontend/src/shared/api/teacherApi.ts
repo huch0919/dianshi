@@ -14,6 +14,8 @@ export type EarningsPage = components['schemas']['EarningsPage']
 export type CreditRedemption = components['schemas']['CreditRedemption']
 export type CreditRedemptionList = components['schemas']['CreditRedemptionList']
 export type CreditItemType = components['schemas']['CreditRedemptionRequest']['itemType']
+export type CheckinResult = components['schemas']['CheckinResult']
+export type SosRecord = components['schemas']['SosRecord']
 
 /**
  * 积分来源事件（T072 信用页「每笔积分来源可查看」）。
@@ -76,6 +78,35 @@ export function redeemCredit(itemType: CreditItemType): Promise<CreditRedemption
 /** GET /v1/teacher/credit/sources：积分来源明细（T072 扩展；mock 提供，真实后端后续接 credit_event） */
 export function listCreditSources(): Promise<CreditSourceEvent[]> {
   return apiGet<CreditSourceEvent[]>('/v1/teacher/credit/sources')
+}
+
+/** POST /v1/teacher/lessons/{lessonNo}/checkin：到课打卡（首访必须已开启行程共享） */
+export function checkinLesson(
+  lessonNo: string,
+  body: { latitude: number; longitude: number; firstVisit?: boolean }
+): Promise<CheckinResult> {
+  return apiPost<CheckinResult>(`/v1/teacher/lessons/${encodeURIComponent(lessonNo)}/checkin`, body)
+}
+
+/** POST /v1/teacher/safety/sos：一键求助（同步家长与平台运营） */
+export function triggerSos(body: {
+  lessonNo: string
+  latitude: number
+  longitude: number
+}): Promise<SosRecord> {
+  return apiPost<SosRecord>('/v1/teacher/safety/sos', body)
+}
+
+/**
+ * POST /v1/teacher/safety/trip-share：开启/关闭行程共享（T083 扩展；契约未定义，
+ * mock 与后续后端按此约定实现）。
+ */
+export function setTripShare(lessonNo: string, enabled: boolean): Promise<{
+  lessonNo: string
+  tripShared: boolean
+  etaMinutes: number | null
+}> {
+  return apiPost('/v1/teacher/safety/trip-share', { lessonNo, enabled })
 }
 
 /** POST /v1/auth/token：开发联调用 token 发放，成功后写入 localStorage */

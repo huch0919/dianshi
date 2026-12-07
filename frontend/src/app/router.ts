@@ -7,10 +7,12 @@ import TrialBookingPage from '../modules/parent/trial/TrialBookingPage.vue'
 import OrderPage from '../modules/parent/order/OrderPage.vue'
 import OrderDetailPage from '../modules/parent/order/OrderDetailPage.vue'
 import ReviewPage from '../modules/parent/review/ReviewPage.vue'
+import ParentSafetyCenterPage from '../modules/parent/safety/SafetyCenterPage.vue'
 import OnboardingPage from '../modules/teacher/onboarding/OnboardingPage.vue'
 import ProfilePage from '../modules/teacher/profile/ProfilePage.vue'
 import EarningsPage from '../modules/teacher/earnings/EarningsPage.vue'
 import CreditPage from '../modules/teacher/credit/CreditPage.vue'
+import TeacherSafetyCenterPage from '../modules/teacher/safety/SafetyCenterPage.vue'
 import { resolveRole, type AppRole } from './roles'
 
 declare module 'vue-router' {
@@ -31,11 +33,13 @@ export const router = createRouter({
     { path: '/parent/order', component: OrderPage, meta: { role: 'PARENT', title: '购买课时包' } },
     { path: '/parent/order/:orderNo', component: OrderDetailPage, meta: { role: 'PARENT', title: '订单详情' } },
     { path: '/parent/review', component: ReviewPage, meta: { role: 'PARENT', title: '家长与学生双评' } },
+    { path: '/parent/safety', component: ParentSafetyCenterPage, meta: { role: 'PARENT', title: '安全中心' } },
     { path: '/teacher', component: TeacherHome, meta: { role: 'TEACHER', title: '教师端' } },
     { path: '/teacher/onboarding', component: OnboardingPage, meta: { role: 'TEACHER', title: '教师入驻' } },
     { path: '/teacher/profile', component: ProfilePage, meta: { role: 'TEACHER', title: '教师档案' } },
     { path: '/teacher/earnings', component: EarningsPage, meta: { role: 'TEACHER', title: '收入明细' } },
-    { path: '/teacher/credit', component: CreditPage, meta: { role: 'TEACHER', title: '信用与积分' } }
+    { path: '/teacher/credit', component: CreditPage, meta: { role: 'TEACHER', title: '信用与积分' } },
+    { path: '/teacher/safety', component: TeacherSafetyCenterPage, meta: { role: 'TEACHER', title: '安全中心' } }
   ]
 })
 

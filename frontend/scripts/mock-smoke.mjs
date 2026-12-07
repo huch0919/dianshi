@@ -31,7 +31,8 @@ await build({
     { in: 'src/shared/api/mockParentBackend.ts', out: 'mockParentBackend' },
     { in: 'src/modules/parent/matching/relax.ts', out: 'relax' },
     { in: 'src/modules/parent/review/proxy.ts', out: 'reviewProxy' },
-    { in: 'src/modules/teacher/credit/credit.ts', out: 'credit' }
+    { in: 'src/modules/teacher/credit/credit.ts', out: 'credit' },
+    { in: 'src/modules/teacher/safety/sos.ts', out: 'sos' }
   ],
   outdir: outDir,
   bundle: true,
@@ -44,6 +45,7 @@ const mock = await import(pathToFileURL(path.join(outDir, 'mockTeacherBackend.js
 const statusMod = await import(pathToFileURL(path.join(outDir, 'status.js')).href)
 const proxyMod = await import(pathToFileURL(path.join(outDir, 'reviewProxy.js')).href)
 const creditMod = await import(pathToFileURL(path.join(outDir, 'credit.js')).href)
+const sosMod = await import(pathToFileURL(path.join(outDir, 'sos.js')).href)
 
 let passed = 0
 const failures = []
@@ -698,6 +700,78 @@ check(
   creditMod.redeemable(listAfterRedeem.body.data, 'EXPOSURE_QUOTA') === false
 )
 mock.mockResetCredit()
+
+console.log('== 线下与安全（T083） ==')
+
+// 求助按钮二次确认：IDLE 不能触发，点击一次进入 CONFIRMING 才可触发
+check('求助按钮初始不可触发', sosMod.canTriggerSos('IDLE') === false)
+check('首次点击进入确认态', sosMod.toggleSosConfirm('IDLE') === 'CONFIRMING')
+check('确认态可触发求助', sosMod.canTriggerSos('CONFIRMING') === true)
+
+// 首访未开启行程共享 → 打卡 409
+const checkinBlocked = parent.handleLessonDomainRequest(
+  'POST',
+  `/v1/teacher/lessons/${lesson1No}/checkin`,
+  { latitude: 39.9042, longitude: 116.4074, firstVisit: true }
+)
+check(
+  '首访未开启行程共享 → 409 / code=TRIP_SHARE_REQUIRED',
+  checkinBlocked.status === 409 && checkinBlocked.body.code === 'TRIP_SHARE_REQUIRED'
+)
+
+// 家长端初始行程：未开启
+const tripBefore = parent.handleMockRequest('GET', `/v1/parent/lessons/${lesson1No}/trip`)
+assertEq('家长端初始 tripShared = false', tripBefore.body.data.tripShared, false)
+assertEq('家长端初始 etaMinutes = null', tripBefore.body.data.etaMinutes, null)
+
+// 教师开启行程共享 → 家长端可见预计到达时间
+const shareOn = parent.handleLessonDomainRequest(
+  'POST',
+  '/v1/teacher/safety/trip-share',
+  { lessonNo: lesson1No, enabled: true }
+)
+check('教师开启行程共享 → 200 / tripShared=true', shareOn.status === 200 && shareOn.body.data.tripShared === true)
+const tripAfter = parent.handleMockRequest('GET', `/v1/parent/lessons/${lesson1No}/trip`)
+assertEq('家长端可见 tripShared = true', tripAfter.body.data.tripShared, true)
+assertEq('家长端可见预计到达 15 分钟', tripAfter.body.data.etaMinutes, 15)
+
+// 开启后可正常打卡（含时间与坐标结果）
+const checkinOk = parent.handleLessonDomainRequest(
+  'POST',
+  `/v1/teacher/lessons/${lesson1No}/checkin`,
+  { latitude: 39.9042, longitude: 116.4074, firstVisit: true }
+)
+check(
+  '开启行程共享后打卡 → 200 / withinRadius=true',
+  checkinOk.status === 200 && checkinOk.body.data.withinRadius === true
+)
+check('打卡返回 checkinAt', typeof checkinOk.body.data.checkinAt === 'string' && checkinOk.body.data.checkinAt.length > 0)
+
+// 一键求助：双通道通知 + 5 分钟内合并同一单号
+const sosRes = parent.handleLessonDomainRequest(
+  'POST',
+  '/v1/teacher/safety/sos',
+  { lessonNo: lesson1No, latitude: 39.9042, longitude: 116.4074 }
+)
+check(
+  'SOS → 202 / notifiedGuardian=true / notifiedOps=true',
+  sosRes.status === 202 &&
+    sosRes.body.data.notifiedGuardian === true &&
+    sosRes.body.data.notifiedOps === true
+)
+check('SOS 返回 triggeredAt 与 sosNo', typeof sosRes.body.data.triggeredAt === 'string' && typeof sosRes.body.data.sosNo === 'string')
+const sosAgain = parent.handleLessonDomainRequest(
+  'POST',
+  '/v1/teacher/safety/sos',
+  { lessonNo: lesson1No, latitude: 39.9042, longitude: 116.4074 }
+)
+assertEq('5 分钟内重复 SOS 合并同一单号', sosAgain.body.data.sosNo, sosRes.body.data.sosNo)
+const sosBadCoords = parent.handleLessonDomainRequest(
+  'POST',
+  '/v1/teacher/safety/sos',
+  { lessonNo: lesson1No }
+)
+check('SOS 缺坐标 → 422', sosBadCoords.status === 422 && sosBadCoords.body.code === 42200)
 
 rmSync(outDir, { recursive: true, force: true })
 

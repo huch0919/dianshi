@@ -30,6 +30,11 @@ const modules: ModuleItem[] = [
     status: 'M5 已接入',
     links: [{ label: '家长与学生双评', to: '/parent/review' }]
   },
+  {
+    name: '线下与安全',
+    status: 'M6 已接入',
+    links: [{ label: '安全中心', to: '/parent/safety' }]
+  },
   { name: '数据导出', status: 'M6 接入' }
 ]
 

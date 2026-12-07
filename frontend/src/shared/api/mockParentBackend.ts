@@ -477,6 +477,11 @@ export class MockParentBackend {
   private orderSeq = 0
   private escrowSeq = 0
   private lessonSeq = 0
+  /** 行程共享状态（T083）：lessonNo → 共享开关与预计到达分钟数 */
+  private tripShare = new Map<string, { enabled: boolean; etaMinutes: number; updatedAt: string }>()
+  /** 求助记录（T083）：lessonNo → 最近一次触发（5 分钟内合并） */
+  private sosRecords = new Map<string, { sosNo: string; triggeredAt: string; triggeredAtMs: number }>()
+  private sosSeq = 0
 
   private nextDemandNo(): string {
     this.demandSeq += 1
@@ -1444,6 +1449,113 @@ export class MockParentBackend {
     return { status: 200, body: { code: 0, message: 'OK', data } }
   }
 
+  /** 教师开启/关闭行程共享（T083），返回家长端可见的预计到达时间 */
+  setTripShare(lessonNo: string, enabled: boolean): MockParentResponse {
+    const lesson = this.lessons.find((l) => l.lessonNo === lessonNo)
+    if (!lesson) {
+      return { status: 404, body: { code: 40400, message: '课次不存在', data: null } }
+    }
+    const etaMinutes = 15
+    const updatedAt = new Date().toISOString()
+    this.tripShare.set(lessonNo, { enabled, etaMinutes, updatedAt })
+    return {
+      status: 200,
+      body: {
+        code: 0,
+        message: 'OK',
+        data: { lessonNo, tripShared: enabled, etaMinutes: enabled ? etaMinutes : null, updatedAt }
+      }
+    }
+  }
+
+  /** 家长端查看行程共享与预计到达时间（T083） */
+  getTripStatus(lessonNo: string): MockParentResponse {
+    const lesson = this.lessons.find((l) => l.lessonNo === lessonNo)
+    if (!lesson) {
+      return { status: 404, body: { code: 40400, message: '课次不存在', data: null } }
+    }
+    const share = this.tripShare.get(lessonNo)
+    return {
+      status: 200,
+      body: {
+        code: 0,
+        message: 'OK',
+        data: {
+          lessonNo,
+          tripShared: share?.enabled ?? false,
+          etaMinutes: share?.enabled ? share.etaMinutes : null,
+          updatedAt: share?.updatedAt ?? null
+        }
+      }
+    }
+  }
+
+  /** 到课打卡（T083 mock）：首访未开启行程共享 → 409 */
+  checkinLesson(lessonNo: string, body: { latitude?: number; longitude?: number; firstVisit?: boolean } | undefined): MockParentResponse {
+    const lesson = this.lessons.find((l) => l.lessonNo === lessonNo)
+    if (!lesson) {
+      return { status: 404, body: { code: 40400, message: '课次不存在', data: null } }
+    }
+    if (typeof body?.latitude !== 'number' || typeof body?.longitude !== 'number') {
+      return { status: 422, body: { code: 42200, message: '参数校验失败：缺少经纬度', data: null } }
+    }
+    if (body.firstVisit && !(this.tripShare.get(lessonNo)?.enabled ?? false)) {
+      return { status: 409, body: { code: 'TRIP_SHARE_REQUIRED', message: '首访未开启行程共享，打卡被拒', data: null } }
+    }
+    return {
+      status: 200,
+      body: { code: 0, message: 'OK', data: { checkinAt: new Date().toISOString(), distanceMeters: 0, withinRadius: true } }
+    }
+  }
+
+  /** 一键求助（T083 mock）：5 分钟内重复触发合并为同一单号 */
+  triggerSos(lessonNo: string, body: { latitude?: number; longitude?: number } | undefined): MockParentResponse {
+    const lesson = this.lessons.find((l) => l.lessonNo === lessonNo)
+    if (!lesson) {
+      return { status: 404, body: { code: 40400, message: '课次不存在', data: null } }
+    }
+    if (typeof body?.latitude !== 'number' || typeof body?.longitude !== 'number') {
+      return { status: 422, body: { code: 42200, message: '参数校验失败：缺少经纬度', data: null } }
+    }
+    const now = Date.now()
+    const existing = this.sosRecords.get(lessonNo)
+    if (existing && now - existing.triggeredAtMs < 5 * 60 * 1000) {
+      return {
+        status: 202,
+        body: {
+          code: 0,
+          message: 'OK',
+          data: {
+            sosNo: existing.sosNo,
+            triggeredAt: existing.triggeredAt,
+            notifiedGuardian: true,
+            notifiedOps: true
+          }
+        }
+      }
+    }
+    this.sosSeq += 1
+    const record = {
+      sosNo: `SOS2026${String(this.sosSeq).padStart(6, '0')}`,
+      triggeredAt: new Date(now).toISOString(),
+      triggeredAtMs: now
+    }
+    this.sosRecords.set(lessonNo, record)
+    return {
+      status: 202,
+      body: {
+        code: 0,
+        message: 'OK',
+        data: {
+          sosNo: record.sosNo,
+          triggeredAt: record.triggeredAt,
+          notifiedGuardian: true,
+          notifiedOps: true
+        }
+      }
+    }
+  }
+
   /** 统一入口：按 method+path 分发（path 为契约原始路径，如 /v1/demands） */
   handle(method: string, path: string, body?: unknown): MockParentResponse {
     if (method === 'POST' && path === '/v1/auth/token') {
@@ -1489,6 +1601,10 @@ export class MockParentBackend {
     if (method === 'POST' && orderRefundMatch) {
       return this.requestOrderRefund(decodeURIComponent(orderRefundMatch[1]), body as MockOrderRefundBody | undefined)
     }
+    const tripMatch = /^\/v1\/parent\/lessons\/([^/]+)\/trip$/.exec(path)
+    if (method === 'GET' && tripMatch) {
+      return this.getTripStatus(decodeURIComponent(tripMatch[1]))
+    }
     // 教师侧读接口（/v1/teacher/lessons、/v1/teacher/earnings）：数据在本端，供冒烟脚本直连与教师端 mock 委托
     if (method === 'GET' && path === '/v1/teacher/lessons') {
       return this.listTeacherLessons()
@@ -1528,6 +1644,9 @@ export class MockParentBackend {
     this.orders = []
     this.lessons = []
     this.refunds = []
+    this.tripShare = new Map()
+    this.sosRecords = new Map()
+    this.sosSeq = 0
     this.demandSeq = 0
     this.matchSeq = 0
     this.trialSeq = 0
@@ -1568,7 +1687,11 @@ export function mockFinishLesson(teacherNo: string | null, lessonNo: string): Mo
  * POST /v1/teacher/lessons/{lessonNo}/finish（数据在家长端 mock 的订单/课次内存态）。
  * 命中返回响应，未命中返回 null（由 mockTeacherBackend 委托调用，应用内共享同一单例）。
  */
-export function handleLessonDomainRequest(method: string, path: string): MockParentResponse | null {
+export function handleLessonDomainRequest(
+  method: string,
+  path: string,
+  body?: unknown
+): MockParentResponse | null {
   if (method === 'GET' && path === '/v1/teacher/lessons') {
     return mockBackend.listTeacherLessons()
   }
@@ -1578,6 +1701,19 @@ export function handleLessonDomainRequest(method: string, path: string): MockPar
   const finishMatch = /^\/v1\/teacher\/lessons\/([^/]+)\/finish$/.exec(path)
   if (method === 'POST' && finishMatch) {
     return mockBackend.finishLesson(null, decodeURIComponent(finishMatch[1]))
+  }
+  const checkinMatch = /^\/v1\/teacher\/lessons\/([^/]+)\/checkin$/.exec(path)
+  if (method === 'POST' && checkinMatch) {
+    return mockBackend.checkinLesson(decodeURIComponent(checkinMatch[1]),
+      body as { latitude?: number; longitude?: number; firstVisit?: boolean } | undefined)
+  }
+  if (method === 'POST' && path === '/v1/teacher/safety/sos') {
+    return mockBackend.triggerSos((body as { lessonNo?: string } | undefined)?.lessonNo ?? '',
+      body as { latitude?: number; longitude?: number } | undefined)
+  }
+  if (method === 'POST' && path === '/v1/teacher/safety/trip-share') {
+    const share = body as { lessonNo?: string; enabled?: boolean } | undefined
+    return mockBackend.setTripShare(share?.lessonNo ?? '', share?.enabled === true)
   }
   return null
 }

@@ -126,6 +126,19 @@ export function requestOrderRefund(orderNo: string, body: OrderRefundCreate): Pr
   return apiPost<Refund>(`/v1/orders/${encodeURIComponent(orderNo)}/refunds`, body)
 }
 
+/** 家长端行程共享状态（T083 扩展；契约未定义，mock 与后续后端按此约定实现） */
+export interface TripStatus {
+  lessonNo: string
+  tripShared: boolean
+  etaMinutes: number | null
+  updatedAt: string | null
+}
+
+/** GET /v1/parent/lessons/{lessonNo}/trip：查看教师行程共享与预计到达时间 */
+export function getTripStatus(lessonNo: string): Promise<TripStatus> {
+  return apiGet<TripStatus>(`/v1/parent/lessons/${encodeURIComponent(lessonNo)}/trip`)
+}
+
 export interface DevToken {
   token: string
   accountNo: string
