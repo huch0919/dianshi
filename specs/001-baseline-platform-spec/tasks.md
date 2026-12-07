@@ -354,11 +354,11 @@
   - 验收：把 `confirm_deadline` 置为过去后执行任务，课次转仲裁且无结算流水
   - 关联：US5 场景 3、FR-022
 
-- [ ] T060 [M4] 实现日对账：托管入账 = 已结算 + 已退款 + 余额，差异非零阻断当日结算 — `backend/settlement/src/main/java/com/dianshi/settlement/reconcile/DailyReconcileJob.java`
+- [X] T060 [M4] 实现日对账：托管入账 = 已结算 + 已退款 + 余额，差异非零阻断当日结算 — `backend/settlement/src/main/java/com/dianshi/settlement/reconcile/DailyReconcileJob.java`
   - 依赖：T058、T055 ｜ 并行：
   - 验收：人为构造 1 分差异后 `reconcile_batch.status=DIFF`，当日新结算被阻断并告警
   - 关联：SC-009、risk F4、宪法 II
-  - 进度：`DailyReconcileJob` + `reconcile_batch`（settlement V2 迁移）已实现；DIFF 阻断已接入 `SettleConsumer`（当日 hasDiff 即拒绝结算）；真库差异构造验收待 Docker
+  - 进度：`DailyReconcileJobTest` 2/2 通过（台账 10001 vs 账面 10000 → status=DIFF、diff=1、audit_log 写 RECONCILE_DIFF；当日 SettleConsumer 抛 CONFLICT「对账差异」零结算；账实一致时 OK 且结算正常）
 
 - [ ] T061 [M4] 实现未消课部分退款与 `refund_record`（待仲裁金额单独扣减） — `backend/settlement/src/main/java/com/dianshi/settlement/refund/PartialRefundService.java`
   - 依赖：T059、T048 ｜ 并行：
@@ -366,11 +366,11 @@
   - 关联：US7 场景 1/5、FR-028、FR-030、plan D15
   - 进度：settlement 半段 `PartialRefundService`（orderNo:refund 幂等）与 `SettlementPortImpl.requestPartialRefund` 已实现，booking 半段 `OrderRefundService` 既有；`PartialRefundServiceTest` 已编写，真库执行待 Docker
 
-- [ ] T062 [M4] 编写幂等与并发专项测试（重复确认、并发确认、MQ 重投、乱序） — `backend/settlement/src/test/java/com/dianshi/settlement/IdempotencyConcurrencyTest.java`
+- [X] T062 [M4] 编写幂等与并发专项测试（重复确认、并发确认、MQ 重投、乱序） — `backend/settlement/src/test/java/com/dianshi/settlement/IdempotencyConcurrencyTest.java`
   - 依赖：T054、T060 ｜ 并行：
   - 验收：`mvn -pl settlement test -Dtest=IdempotencyConcurrencyTest` 通过；断言结算流水数恒为 1
   - 关联：FR-023、risk F2
-  - 进度：`IdempotencyConcurrencyTest` 3/3 通过（8 线程并发确认、3 次重投、乱序两课次，断言 LESSON_SETTLE 恒为 1 条且 outbox 仅 1 条）；依赖 T060 的真库验收尚未完成，按依赖规则暂不勾选
+  - 进度：`IdempotencyConcurrencyTest` 3/3 通过（8 线程并发确认、3 次重投、乱序两课次，断言 LESSON_SETTLE 恒为 1 条且 outbox 仅 1 条）；依赖 T060 已同日通过
 
 - [X] T063 [M4] 实现家长端订单详情、消课确认与教师端收入明细页面 — `frontend/src/modules/parent/order/`、`frontend/src/modules/teacher/earnings/`
   - 依赖：T011、T057、T061 ｜ 并行：
