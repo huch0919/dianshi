@@ -500,10 +500,11 @@
 
 ## M6 线下与安全（US8）
 
-- [ ] T073 [M6] 编写打卡、求助、教室预约契约测试 — `backend/platform-api/src/test/java/com/dianshi/api/contract/SafetyContractTest.java`
+- [X] T073 [M6] 编写打卡、求助、教室预约契约测试 — `backend/platform-api/src/test/java/com/dianshi/api/contract/SafetyContractTest.java`
   - 依赖：T012 ｜ 并行：
   - 验收：超出半径打卡返回 `409`；SOS 响应含 `notifiedGuardian` 与 `notifiedOps`
   - 关联：US8、FR-033、FR-034
+  - 进度：`SafetyContractTest` 4/4 通过（打卡 required=经纬度、200→CheckinResult、409→Error、幂等键；CheckinResult 锁 checkinAt/distanceMeters/withinRadius；SOS required=lessonNo/经纬度、202→SosRecord 且 notifiedGuardian/notifiedOps 均为 boolean；教室预约路径声明 409）
 
 - [X] T074 [M6] 实现安全事件状态机（TRIGGERED→NOTIFIED→HANDLING→CLOSED） — `backend/safety/src/main/java/com/dianshi/safety/statemachine/SafetyEventStates.java`
   - 依赖：T003 ｜ 并行：
