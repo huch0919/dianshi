@@ -42,11 +42,10 @@ function Token($username, $role) {
 function MysqlQuery($sql) {
     $prev = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
-    $out = & $DockerExe exec dianshi-mysql mysql -uroot -proot_dev ds_domain -N -e $sql 2>&1 |
-        Where-Object { "$_" -notmatch "Using a password" }
+    $out = python "$PSScriptRoot/mysql-query.py" ds_domain $sql 2>&1
     $ErrorActionPreference = $prev
     $text = ($out | ForEach-Object { "$_" }) -join "`n"
-    if ($text -match "ERROR") { throw "MySQL 执行失败: $text" }
+    if ($text -match "ERROR|Traceback") { throw "MySQL 执行失败: $text" }
     return $out
 }
 
@@ -69,9 +68,9 @@ $ops = Token "e2e-ops2-$stamp" "OPS"
 $baseDemand = @{
     studentNo = "ST-$stamp-01"
     gradeBand = "PRIMARY"
-    weakSubjects = @("MATH")
+    weakSubjects = @("ART")
     personalityTags = @("耐心引导")
-    learningGoal = "五年级数学培优，期中目标 90 分"
+    learningGoal = "五年级美术兴趣培养"
     budgetMin = 10000
     budgetMax = 30000
     timeSlots = @(
@@ -104,7 +103,7 @@ for ($i = 1; $i -le 4; $i++) {
     $submit = @{
         realNameRef = "PR-V1-$stamp-$i"
         certificates = @(@{ type = "TEACHER_QUALIFICATION"; certNo = "CQ-V1-$stamp-$i"; issuedAt = "2020-07-01"; expireAt = "2030-07-01" })
-        education = "本科·数学"
+        education = "本科·美术"
         teachYears = 4
     }
     $app = InvokeJson "Post" "$Api/v1/teacher/applications" ($t.auth + @{ "Idempotency-Key" = [guid]::NewGuid().ToString() }) $submit
@@ -115,7 +114,7 @@ for ($i = 1; $i -le 4; $i++) {
     $radius = 3000 + 1500 * $i
     # PS5.1 原生参数会把内嵌双引号吞掉，JSON 列一律用 JSON_ARRAY/JSON_OBJECT 构造
     $avail = "JSON_ARRAY(JSON_OBJECT('dayOfWeek',3,'startTime','18:00','endTime','20:00'),JSON_OBJECT('dayOfWeek',6,'startTime','09:00','endTime','11:00'))"
-    MysqlQuery "UPDATE teacher SET subject_codes=JSON_ARRAY('MATH'), grade_band='PRIMARY', price_per_lesson=$price, availability=$avail, base_location=ST_SRID(Point($($lon + $dlon), $lat), 4326), radius_m=$radius WHERE teacher_no='$teacherNo';" | Out-Null
+    MysqlQuery "UPDATE teacher SET subject_codes=JSON_ARRAY('ART'), grade_band='PRIMARY', price_per_lesson=$price, availability=$avail, base_location=ST_SRID(Point($($lon + $dlon), $lat), 4326), radius_m=$radius WHERE teacher_no='$teacherNo';" | Out-Null
     InvokeJson "Post" "$Api/v1/ops/verify/applications/$($app.data.applicationNo)/approve" $ops.auth @{} | Out-Null
     Start-Sleep -Milliseconds 800
     $doc = EsDoc "teacher_index" $teacherNo

@@ -7,6 +7,7 @@ import com.dianshi.booking.app.OrderRefundService;
 import com.dianshi.booking.app.OrderService;
 import com.dianshi.booking.app.OrderView;
 import com.dianshi.booking.app.RefundView;
+import com.dianshi.booking.app.SwitchTeacherService;
 import com.dianshi.common.audit.AuditContext;
 import com.dianshi.common.error.ApiResult;
 import com.dianshi.common.error.BusinessException;
@@ -32,13 +33,16 @@ public class OrderController {
     private final OrderService orderService;
     private final LessonConfirmService lessonConfirmService;
     private final OrderRefundService orderRefundService;
+    private final SwitchTeacherService switchTeacherService;
 
     public OrderController(OrderService orderService,
                            LessonConfirmService lessonConfirmService,
-                           OrderRefundService orderRefundService) {
+                           OrderRefundService orderRefundService,
+                           SwitchTeacherService switchTeacherService) {
         this.orderService = orderService;
         this.lessonConfirmService = lessonConfirmService;
         this.orderRefundService = orderRefundService;
+        this.switchTeacherService = switchTeacherService;
     }
 
     /** 购买课时包，资金进入第三方托管（契约 POST /v1/orders，201）。 */
@@ -86,6 +90,16 @@ public class OrderController {
     public ApiResult<RefundView> requestRefund(@PathVariable String orderNo,
                                                @RequestBody RefundCommand command) {
         return ApiResult.ok(orderRefundService.requestRefund(orderNo, command.reasonCode(), currentAccountId()));
+    }
+
+    /** 申请换师（契约 POST /v1/orders/{orderNo}/switch-teacher，202）：未消课部分退款、待仲裁单列。 */
+    @PostMapping("/{orderNo}/switch-teacher")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public ApiResult<SwitchTeacherService.SwitchResult> switchTeacher(
+            @PathVariable String orderNo,
+            @RequestBody SwitchTeacherCommand command) {
+        return ApiResult.ok(switchTeacherService.switchTeacher(
+                orderNo, command.reasonCode(), currentAccountId()));
     }
 
     private long currentAccountId() {

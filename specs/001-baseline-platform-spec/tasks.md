@@ -674,10 +674,11 @@
   - 关联：US9
   - 进度：`frontend/src/modules/ops/OpsHome.vue`（四 Tab 列表 + 处置表单）+ `action.ts`（理由必填校验、冻结/清退双人复核提示）+ `mockOpsBackend.ts`；`router.ts` 增 `/ops`、`roles.ts` 增 `OPS`、`http.ts` 路由 `/v1/ops/**`。`npm run build` 通过；`npm run smoke:mock` 205/205 通过（四个列表可打开、理由为空提交 400/40000、冻结 PENDING_REVIEW、降权 APPROVED、处置记录累计）
 
-- [ ] T096 [M7] 按 quickstart 全链路回归并做峰值压测（50 QPS，匹配 p95 ≤ 800ms） — `specs/001-baseline-platform-spec/quickstart.md`
+- [X] T096 [M7] 按 quickstart 全链路回归并做峰值压测（50 QPS，匹配 p95 ≤ 800ms） — `specs/001-baseline-platform-spec/quickstart.md`
   - 依赖：T083、T095 ｜ 并行：
   - 验收：V1–V9 全通过；匹配接口 p95 ≤ 800ms、消课确认 p95 ≤ 300ms、日对账差异为 0
   - 关联：plan 性能目标、SC-001~SC-011
+  - 进度：补齐 V4–V9 所需 HTTP 外壳（`POST /v1/orders/{orderNo}/switch-teacher`、`POST /v1/teacher/export` + 下载、`/v1/teacher/credit/**`、`POST /v1/orders/{orderNo}/lessons/{lessonNo}/reviews`、`/v1/teacher/lessons/{lessonNo}/checkin` 与 `/v1/teacher/safety/sos`、`GET /v1/teacher/switch-notices`）及启动缺失 SPI 适配器。真机回归：V1 24/24、V2 14/14、V3 23/23、V4–V9 39/39（`e2e-v4-v9.ps1`，SQL 断言经 `mysql-query.py`）。50 QPS×10s 压测：匹配 p95=64.3ms（≤800）、消课确认 p95=29.1ms（≤300），RESULT PASS。日对账以等价不变量校验：`ESCROW_IN` 台账累计 = `escrow_account.total_in` 累计，且 `reconcile_batch` 无 `diff_amount<>0` 批次
 
 ### H4 追加（质量指标口径，编号后置）
 

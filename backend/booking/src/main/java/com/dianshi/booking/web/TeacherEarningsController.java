@@ -7,8 +7,10 @@ import java.util.List;
 
 import com.dianshi.booking.app.EarningsPage;
 import com.dianshi.booking.app.LessonFinishService;
+import com.dianshi.booking.app.SwitchTeacherService;
 import com.dianshi.booking.app.TeacherEarningsService;
 import com.dianshi.booking.app.TeacherLessonView;
+import com.dianshi.catalog.domain.TeacherRepository;
 import com.dianshi.common.audit.AuditContext;
 import com.dianshi.common.error.ApiResult;
 import com.dianshi.common.error.BusinessException;
@@ -34,11 +36,17 @@ public class TeacherEarningsController {
 
     private final LessonFinishService lessonFinishService;
     private final TeacherEarningsService teacherEarningsService;
+    private final SwitchTeacherService switchTeacherService;
+    private final TeacherRepository teacherRepository;
 
     public TeacherEarningsController(LessonFinishService lessonFinishService,
-                                     TeacherEarningsService teacherEarningsService) {
+                                     TeacherEarningsService teacherEarningsService,
+                                     SwitchTeacherService switchTeacherService,
+                                     TeacherRepository teacherRepository) {
         this.lessonFinishService = lessonFinishService;
         this.teacherEarningsService = teacherEarningsService;
+        this.switchTeacherService = switchTeacherService;
+        this.teacherRepository = teacherRepository;
     }
 
     /** 教师课次列表（契约 GET /v1/teacher/lessons，from/to 可选）：仅昵称，未成年人信息脱敏。 */
@@ -68,6 +76,16 @@ public class TeacherEarningsController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return ApiResult.ok(teacherEarningsService.earnings(
                 currentAccountId(), startOfDay(from), startOfDay(to == null ? null : to.plusDays(1))));
+    }
+
+    /** 换师通知（契约 V7：教师端仅见原因码与脱敏描述，不含家长/学生信息）。 */
+    @GetMapping("/switch-notices")
+    public ApiResult<List<SwitchTeacherService.SwitchNotice>> listSwitchNotices() {
+        long accountId = currentAccountId();
+        long teacherId = teacherRepository.findByAccountId(accountId)
+                .flatMap(teacher -> teacherRepository.findIdByTeacherNo(teacher.teacherNo()))
+                .orElseThrow(() -> new BusinessException(ErrorCode.FORBIDDEN, "当前账号不是教师"));
+        return ApiResult.ok(switchTeacherService.listForTeacher(teacherId));
     }
 
     private long currentAccountId() {

@@ -28,20 +28,18 @@ function Token($username, $role) {
 }
 function MysqlQuery($sql) {
     $prev = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-    $out = & $DockerExe exec dianshi-mysql mysql -uroot -proot_dev ds_domain -N -e $sql 2>&1 |
-        Where-Object { "$_" -notmatch "Using a password" }
+    $out = python "$PSScriptRoot/mysql-query.py" ds_domain $sql 2>&1
     $ErrorActionPreference = $prev
     $text = ($out | ForEach-Object { "$_" }) -join "`n"
-    if ($text -match "ERROR") { throw "MySQL 执行失败: $text" }
+    if ($text -match "ERROR|Traceback") { throw "MySQL 执行失败: $text" }
     return $out
 }
 function MysqlSettle($sql) {
     $prev = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-    $out = & $DockerExe exec dianshi-mysql mysql -uroot -proot_dev ds_settlement -N -e $sql 2>&1 |
-        Where-Object { "$_" -notmatch "Using a password" }
+    $out = python "$PSScriptRoot/mysql-query.py" ds_settlement $sql 2>&1
     $ErrorActionPreference = $prev
     $text = ($out | ForEach-Object { "$_" }) -join "`n"
-    if ($text -match "ERROR") { throw "MySQL 执行失败: $text" }
+    if ($text -match "ERROR|Traceback") { throw "MySQL 执行失败: $text" }
     return $out
 }
 function EsDoc($id) {
@@ -72,11 +70,11 @@ $t1 = Token "e2e-bk-t1-$stamp" "TEACHER"
 $app1 = InvokeJson "Post" "$Api/v1/teacher/applications" ($t1.auth + @{ "Idempotency-Key" = [guid]::NewGuid().ToString() }) @{
     realNameRef = "PR-V3-$stamp-1"
     certificates = @(@{ type = "TEACHER_QUALIFICATION"; certNo = "CQ-V3-1"; issuedAt = "2020-07-01"; expireAt = "2030-07-01" })
-    education = "本科·数学"; teachYears = 6
+    education = "本科·美术"; teachYears = 6
 }
 $teacherNo1 = (Invoke-RestMethod -Uri "$Api/v1/teacher/profile" -Headers $t1.auth).data.teacherNo
 $avail = "JSON_ARRAY(JSON_OBJECT('dayOfWeek',3,'startTime','18:00','endTime','20:00'))"
-MysqlQuery "UPDATE teacher SET subject_codes=JSON_ARRAY('MATH'), grade_band='PRIMARY', price_per_lesson=$unitPrice, availability=$avail, base_location=ST_SRID(Point(116.4100, 39.9042), 4326), radius_m=5000 WHERE teacher_no='$teacherNo1';" | Out-Null
+MysqlQuery "UPDATE teacher SET subject_codes=JSON_ARRAY('ART'), grade_band='PRIMARY', price_per_lesson=$unitPrice, availability=$avail, base_location=ST_SRID(Point(116.4100, 39.9042), 4326), radius_m=5000 WHERE teacher_no='$teacherNo1';" | Out-Null
 InvokeJson "Post" "$Api/v1/ops/verify/applications/$($app1.data.applicationNo)/approve" $ops.auth @{} | Out-Null
 Start-Sleep -Milliseconds 800
 Check "A1 教师 $teacherNo1 入 ES 索引" ((EsDoc $teacherNo1).found) "ES 未命中"
@@ -85,17 +83,17 @@ $t2 = Token "e2e-bk-t2-$stamp" "TEACHER"
 $app2 = InvokeJson "Post" "$Api/v1/teacher/applications" ($t2.auth + @{ "Idempotency-Key" = [guid]::NewGuid().ToString() }) @{
     realNameRef = "PR-V3-$stamp-2"
     certificates = @(@{ type = "TEACHER_QUALIFICATION"; certNo = "CQ-V3-2"; issuedAt = "2021-07-01"; expireAt = "2030-07-01" })
-    education = "本科·数学"; teachYears = 3
+    education = "本科·美术"; teachYears = 3
 }
 $teacherNo2 = (Invoke-RestMethod -Uri "$Api/v1/teacher/profile" -Headers $t2.auth).data.teacherNo
-MysqlQuery "UPDATE teacher SET subject_codes=JSON_ARRAY('MATH'), grade_band='PRIMARY', price_per_lesson=22000, availability=$avail, base_location=ST_SRID(Point(116.4120, 39.9042), 4326), radius_m=5000 WHERE teacher_no='$teacherNo2';" | Out-Null
+MysqlQuery "UPDATE teacher SET subject_codes=JSON_ARRAY('ART'), grade_band='PRIMARY', price_per_lesson=22000, availability=$avail, base_location=ST_SRID(Point(116.4120, 39.9042), 4326), radius_m=5000 WHERE teacher_no='$teacherNo2';" | Out-Null
 InvokeJson "Post" "$Api/v1/ops/verify/applications/$($app2.data.applicationNo)/approve" $ops.auth @{} | Out-Null
 
 $guardian = Token "e2e-bk-g-$stamp" "GUARDIAN"
 $demand = InvokeJson "Post" "$Api/v1/demands" ($guardian.auth + @{ "Idempotency-Key" = [guid]::NewGuid().ToString() }) @{
     studentNo = "ST-V3-$stamp"; gradeBand = "PRIMARY"
-    weakSubjects = @("MATH"); personalityTags = @("耐心")
-    learningGoal = "数学培优"; budgetMin = 8000; budgetMax = 30000
+    weakSubjects = @("ART"); personalityTags = @("耐心")
+    learningGoal = "美术兴趣培养"; budgetMin = 8000; budgetMax = 30000
     timeSlots = @(@{ dayOfWeek = 3; startTime = "18:00"; endTime = "20:00" })
     mode = "OFFLINE"; locationHint = "39.9042,116.4074"
     guardianConsent = @{ confirmed = $true; policyVersion = "v1.0"; channel = "APP" }
