@@ -548,10 +548,11 @@
   - 关联：US8 场景 3/4、FR-033
   - 进度：`CheckinService`（首访强制行程共享、haversine 半径校验 409、写 safety_event 含时间坐标）+ `TripSharePort`/`TeacherLocationPort` SPI + `CheckinResult`；`CheckinServiceTest` 4/4 通过
 
-- [ ] T081 [M6] 实现一键求助与双通道通知（家长 + 运营） — `backend/safety/src/main/java/com/dianshi/safety/sos/SosService.java`
+- [X] T081 [M6] 实现一键求助与双通道通知（家长 + 运营） — `backend/safety/src/main/java/com/dianshi/safety/sos/SosService.java`
   - 依赖：T009、T075、T080 ｜ 并行：
   - 验收：触发后 10 秒内家长端与运营端均收到通知；记录含 `triggeredAt` 与坐标
   - 关联：US8 场景 5、FR-034
+  - 进度：`SosService`（落 safety_event + 审计 + 同步双通道通知 + 5 分钟合并）+ `SosRecord`/`SosNotifier`/`OutboxSosNotifier`（notify 主题）；`SosServiceTest` 3/3 通过（双通道 10 秒内、窗口内合并单号/单记录/单通知、窗口外新建）
 
 - [ ] T082 [M6] 实现保险绑定：上门课次自动关联保单，保费计入服务费口径 — `backend/safety/src/main/java/com/dianshi/safety/insurance/PolicyBindingService.java`
   - 依赖：T047 ｜ 并行：

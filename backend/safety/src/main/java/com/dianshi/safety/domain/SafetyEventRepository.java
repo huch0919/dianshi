@@ -15,6 +15,9 @@ public interface SafetyEventRepository {
 
     Optional<SafetyEvent> findBySosNo(String sosNo);
 
+    /** 该课次最近一条指定类型事件（SOS 合并判定用）。 */
+    Optional<SafetyEvent> findLatestByLesson(String lessonNo, SafetyEvent.EventType eventType);
+
     List<SafetyEvent> findAll();
 
     /**

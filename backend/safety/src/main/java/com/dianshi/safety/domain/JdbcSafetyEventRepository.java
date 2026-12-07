@@ -30,6 +30,8 @@ public class JdbcSafetyEventRepository implements SafetyEventRepository {
             FROM safety_event
             """;
     private static final String SELECT_BY_SOS_SQL = SELECT_COLUMNS + " WHERE sos_no = ?";
+    private static final String SELECT_LATEST_BY_LESSON_SQL = SELECT_COLUMNS
+            + " WHERE lesson_no = ? AND event_type = ? ORDER BY triggered_at DESC, id DESC LIMIT 1";
     private static final String SELECT_ALL_SQL = SELECT_COLUMNS + " ORDER BY triggered_at, id";
     private static final String PURGE_COORDINATES_SQL = """
             UPDATE safety_event
@@ -90,6 +92,12 @@ public class JdbcSafetyEventRepository implements SafetyEventRepository {
     @Override
     public Optional<SafetyEvent> findBySosNo(String sosNo) {
         return jdbcTemplate.query(SELECT_BY_SOS_SQL, MAPPER, sosNo).stream().findFirst();
+    }
+
+    @Override
+    public Optional<SafetyEvent> findLatestByLesson(String lessonNo, SafetyEvent.EventType eventType) {
+        return jdbcTemplate.query(SELECT_LATEST_BY_LESSON_SQL, MAPPER, lessonNo, eventType.name())
+                .stream().findFirst();
     }
 
     @Override

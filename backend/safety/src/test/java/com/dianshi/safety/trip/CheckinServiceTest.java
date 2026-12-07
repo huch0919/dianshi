@@ -108,6 +108,13 @@ class CheckinServiceTest {
         }
 
         @Override
+        public Optional<SafetyEvent> findLatestByLesson(String lessonNo, SafetyEvent.EventType eventType) {
+            return events.stream()
+                    .filter(e -> e.lessonNo().equals(lessonNo) && e.eventType() == eventType)
+                    .reduce((first, second) -> second);
+        }
+
+        @Override
         public List<SafetyEvent> findAll() {
             return List.copyOf(events);
         }
