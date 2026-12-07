@@ -19,6 +19,10 @@ public enum ErrorCode {
     // 契约 POST /v1/matches 仅声明 409（InsufficientTeachers），故 HTTP 状态取 409
     INSUFFICIENT_TEACHERS(42201, 409, "可用教师不足"),
     SUBJECT_NOT_ALLOWED(42202, 422, "学科类培训不支持受理"),
+    // T106：积分兑换权益类型仅限白名单三值（不可兑换现金/抵扣课时费）
+    CREDIT_ITEM_NOT_ALLOWED(42203, 422, "积分兑换权益类型不在白名单"),
+    CREDIT_INSUFFICIENT(40905, 409, "可用积分不足"),
+    CREDIT_ITEM_ACTIVE(40906, 409, "同类权益生效期内已兑换"),
     INTERNAL_ERROR(50000, 500, "服务内部错误");
 
     private final int code;

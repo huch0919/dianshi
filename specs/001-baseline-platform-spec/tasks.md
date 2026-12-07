@@ -477,20 +477,22 @@
 
 ### H5 追加（积分兑换，编号后置）
 
-- [ ] T106 [M5] 实现积分兑换服务：白名单校验、可用积分校验、写 `credit_redemption`、发权益生效事件（幂等键 `teacherNo:redeem:{itemType}:{requestId}`） — `backend/reputation/src/main/java/com/dianshi/reputation/credit/CreditRedemptionService.java`
+- [X] T106 [M5] 实现积分兑换服务：白名单校验、可用积分校验、写 `credit_redemption`、发权益生效事件（幂等键 `teacherNo:redeem:{itemType}:{requestId}`） — `backend/reputation/src/main/java/com/dianshi/reputation/credit/CreditRedemptionService.java`
   - 依赖：T065、T070、T071 ｜ 并行：
   - 验收：`itemType` 仅接受三值，其他值返回 422；可用积分不足返回 409 且不扣减；同一权益生效期内重复兑换返回 409；成功后 `remainingPoints = score − Σcost_points`
   - 关联：FR-027、宪法 VI、plan D17
+  - 进度：`V15__credit_redemption.sql`（三值 CHECK、cost_points>0、无金额列、active_marker 仅约束 APPLIED）+ `CreditRedemption`/`CreditRedemptionRepository`/`JdbcCreditRedemptionRepository` + `CreditRedemptionService`（422 CREDIT_ITEM_NOT_ALLOWED、409 CREDIT_INSUFFICIENT、409 CREDIT_ITEM_ACTIVE、幂等键、发 `CREDIT_BENEFIT_APPLIED`）；`CreditRedemptionServiceTest` 6/6 通过
 
 - [ ] T107 [M5] 实现「积分不可变现」负向守卫与 CI 扫描：`credit_redemption` 无金额列、无现金类枚举、settlement 不引用积分类表 — `backend/reputation/src/test/java/com/dianshi/reputation/credit/CreditNonMonetaryTest.java`、`.github/workflows/ci.yml`
   - 依赖：T106、T012 ｜ 并行：
   - 验收：注入 `itemType=CASH` 或新增金额字段后测试/扫描必失败；`credit_redemption` 表结构断言无 `amount/price/balance_money` 等列；`backend/settlement` 对 `credit_*` 的引用数为 0
   - 关联：宪法 VI、FR-027、risk F9
 
-- [ ] T108 [M5] 让 matching 消费曝光配额与派单优先级：配额限制曝光条数、优先级影响派单队列顺序，**均不得进入排序分** — `backend/matching/src/main/java/com/dianshi/matching/credit/BenefitConsumer.java`
+- [X] T108 [M5] 让 matching 消费曝光配额与派单优先级：配额限制曝光条数、优先级影响派单队列顺序，**均不得进入排序分** — `backend/matching/src/main/java/com/dianshi/matching/credit/BenefitConsumer.java`
   - 依赖：T034、T106 ｜ 并行：
   - 验收：教师积分提升后排序名次不变（只有信用分影响 CREDIT 特征）；配额用尽后不再出现在曝光位；派单队列顺序按优先级调整且可解释字段中不新增权重项
   - 关联：FR-009、FR-027、宪法 III、宪法 VI
+  - 进度：`BenefitConsumer` 消费 `CREDIT_BENEFIT_APPLIED`；`applyExposureQuota` 保持名次仅过滤配额用尽者、`orderDispatchQueue` 仅按优先级稳定重排，均不改写 totalScore/六项特征；`BenefitConsumerTest` 5/5 通过
 
 ---
 
