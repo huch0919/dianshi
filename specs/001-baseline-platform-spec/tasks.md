@@ -554,10 +554,11 @@
   - 关联：US8 场景 5、FR-034
   - 进度：`SosService`（落 safety_event + 审计 + 同步双通道通知 + 5 分钟合并）+ `SosRecord`/`SosNotifier`/`OutboxSosNotifier`（notify 主题）；`SosServiceTest` 3/3 通过（双通道 10 秒内、窗口内合并单号/单记录/单通知、窗口外新建）
 
-- [ ] T082 [M6] 实现保险绑定：上门课次自动关联保单，保费计入服务费口径 — `backend/safety/src/main/java/com/dianshi/safety/insurance/PolicyBindingService.java`
+- [X] T082 [M6] 实现保险绑定：上门课次自动关联保单，保费计入服务费口径 — `backend/safety/src/main/java/com/dianshi/safety/insurance/PolicyBindingService.java`
   - 依赖：T047 ｜ 并行：
   - 验收：上门课次创建后存在保单引用；结算单中保费科目与服务费合计不超出 `platform_fee_bps` 口径
   - 关联：FR-019、plan「待定参数·保险」、research R2
+  - 进度：`V18__policy_binding.sql` + `Policy`/`PolicyRepository`/`JdbcPolicyRepository` + `PolicyBindingService`（线下自动绑定且幂等、保费 100 bps 从服务费列支、`computeCharge` 保证合计 ≤ platformFeeBps）；`PolicyBindingServiceTest` 4/4 通过
 
 - [ ] T083 [M6] 实现线下匹配与安全中心页面（打卡、行程共享、求助入口） — `frontend/src/modules/parent/safety/`、`frontend/src/modules/teacher/safety/`
   - 依赖：T011、T079、T081 ｜ 并行：
