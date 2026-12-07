@@ -588,10 +588,11 @@
   - 关联：FR-040
   - 进度：`ActionIdempotency`（`{targetNo}:{action}:{requestNo}` + 复用 IdempotencyEngine 重放首次结果）；`ActionIdempotencyTest` 3/3 通过（同请求号只执行一次、不同请求号累计、键格式）
 
-- [ ] T087 [M7] 为处置动作加审计并强制双人复核（冻结/清退） — `backend/ops/src/main/java/com/dianshi/ops/action/ActionAuditService.java`
+- [X] T087 [M7] 为处置动作加审计并强制双人复核（冻结/清退） — `backend/ops/src/main/java/com/dianshi/ops/action/ActionAuditService.java`
   - 依赖：T005、T086 ｜ 并行：
   - 验收：单账号单次提交冻结请求被拒；双人后成功且 `audit_log` 有两条记录
   - 关联：risk S6、FR-040
+  - 进度：新增 `V20__account_action.sql`（action_no 唯一、status 三态、reviewer/reviewed_at）与 `AccountAction`/`AccountActionRepository`/`JdbcAccountActionRepository`/`AccountStatePort`/`ActionAuditService`；`ActionAuditServiceTest` 5/5 通过——冻结提交落 `PENDING_REVIEW` 且 `apply` 未被调用（单账号不生效），同人复核抛 403，他人复核通过后调用一次 `apply` 且审计恰好两条（`OPS_ACTION_SUBMITTED`+`OPS_ACTION_APPROVED`）；降权提交即生效；理由为空 400
 
 - [X] T088 [M7] 实现异常评价看板：同设备集中评分、亲属交易、无履约评价清单 — `backend/ops/src/main/java/com/dianshi/ops/risk/ReviewAnomalyQuery.java`
   - 依赖：T069、T072 ｜ 并行：
