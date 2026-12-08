@@ -35,8 +35,14 @@ spring:
       timeout: 3s
   jackson:
     default-property-inclusion: non_null
+  web:
+    resources:
+      # 静态资源由 StaticSpaConfig 统一托管（frontend/dist + SPA fallback），关闭 Boot 默认映射
+      add-mappings: false
 
 dianshi:
+  web:
+    static-dir: ${WEB_STATIC_DIR:frontend/dist}
   idempotency:
     lock-ttl-seconds: 60
     result-ttl-hours: 24

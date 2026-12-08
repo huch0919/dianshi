@@ -11,6 +11,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 全局异常处理：任何异常响应都包含 code/message/traceId。
@@ -56,6 +57,15 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResult<Void>> handleIllegalArgument(IllegalArgumentException ex) {
         return ResponseEntity.status(ErrorCode.BAD_REQUEST.httpStatus())
                 .body(ApiResult.fail(ErrorCode.BAD_REQUEST, ex.getMessage()));
+    }
+
+    /**
+     * 静态资源缺失（如浏览器自动请求 /favicon.ico）：按 404 返回，不记未预期异常日志。
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiResult<Void>> handleNoResource(NoResourceFoundException ex) {
+        return ResponseEntity.status(ErrorCode.NOT_FOUND.httpStatus())
+                .body(ApiResult.fail(ErrorCode.NOT_FOUND, ex.getResourcePath()));
     }
 
     @ExceptionHandler(Exception.class)

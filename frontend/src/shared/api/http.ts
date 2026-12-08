@@ -46,7 +46,7 @@ export class ApiError extends Error {
 
 export const USE_MOCK: boolean = String(import.meta.env.VITE_USE_MOCK ?? '') === '1'
 
-const BASE_URL: string = import.meta.env.VITE_API_BASE ?? '/api'
+const BASE_URL: string = import.meta.env.VITE_API_BASE ?? (import.meta.env.PROD ? '' : '/api')
 const TOKEN_KEY = 'dianshi.token'
 
 export function getToken(): string | null {
