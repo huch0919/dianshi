@@ -138,6 +138,11 @@ public class DemandService {
         return toView(cmd, demand, student, consentStatus, consentRef);
     }
 
+    /** 监护人名下当前有效需求列表（家长端选择发起匹配）。 */
+    public List<DemandSummary> listMyDemands(long guardianAccountId) {
+        return demandRepository.listActiveByGuardian(guardianAccountId);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /**

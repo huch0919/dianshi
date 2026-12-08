@@ -635,6 +635,22 @@ export class MockParentBackend {
     return { status: 201, body: { code: 0, message: 'OK', data: this.toDemand(record) } }
   }
 
+  /** 列出当前家长名下有效需求档案摘要（GET /v1/demands，供匹配页选择发起） */
+  listDemands(): MockParentResponse {
+    const data = [...this.demands]
+      .sort((a, b) => (a.demandNo < b.demandNo ? -1 : 1))
+      .map((d) => ({
+        demandNo: d.demandNo,
+        studentNo: d.studentNo,
+        gradeBand: d.gradeBand,
+        weakSubjects: [...d.weakSubjects],
+        mode: d.mode,
+        version: d.version,
+        minorFlag: d.minorFlag
+      }))
+    return { status: 200, body: { code: 0, message: 'OK', data } }
+  }
+
   /** 修改档案：生成新版本（version+1），旧版本保留语义上仅推进版本号 */
   updateDemand(demandNo: string, body: DemandCreate | undefined): MockParentResponse {
     const record = this.demands.find((d) => d.demandNo === demandNo)
@@ -1563,6 +1579,9 @@ export class MockParentBackend {
     }
     if (method === 'POST' && path === '/v1/demands') {
       return this.createDemand(body as DemandCreate | undefined)
+    }
+    if (method === 'GET' && path === '/v1/demands') {
+      return this.listDemands()
     }
     const demandMatch = /^\/v1\/demands\/([^/]+)$/.exec(path)
     if (method === 'PUT' && demandMatch) {

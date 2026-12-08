@@ -5,8 +5,11 @@ import com.dianshi.common.error.ApiResult;
 import com.dianshi.common.error.BusinessException;
 import com.dianshi.common.error.ErrorCode;
 import com.dianshi.demand.demand.DemandService;
+import com.dianshi.demand.demand.DemandSummary;
 import com.dianshi.demand.demand.DemandView;
+import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -42,6 +45,12 @@ public class DemandController {
     public ApiResult<DemandView> updateDemand(@PathVariable String demandNo,
                                               @RequestBody DemandCreateCommand command) {
         return ApiResult.ok(demandService.updateDemand(demandNo, command));
+    }
+
+    /** 列出当前家长名下有效需求档案（只读，供匹配页选择发起）。 */
+    @GetMapping
+    public ApiResult<List<DemandSummary>> listDemands() {
+        return ApiResult.ok(demandService.listMyDemands(currentAccountId()));
     }
 
     private long currentAccountId() {

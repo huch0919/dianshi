@@ -6,7 +6,9 @@ import {
   createMatch,
   ensureGuardianToken,
   explainRecommendation,
+  listDemands,
   type Candidate,
+  type DemandSummary,
   type Explanation,
   type MatchResponse,
   type MatchReason,
@@ -35,6 +37,8 @@ const route = useRoute()
 const router = useRouter()
 
 const demandNo = ref('')
+/** 监护人名下有效建档（GET /v1/demands）：URL 未带 demandNo 时用于选择发起匹配 */
+const demands = ref<DemandSummary[]>([])
 const relaxOverrides = ref<RelaxOverrides | undefined>(undefined)
 const match = ref<MatchResponse | null>(null)
 const loading = ref(false)
@@ -135,6 +139,18 @@ async function runMatch(): Promise<void> {
   }
 }
 
+/** 切换需求档案：更新 demandNo（清除旧放宽条件）后重新匹配 */
+async function selectDemand(no: string): Promise<void> {
+  if (!no || no === demandNo.value) return
+  demandNo.value = no
+  relaxOverrides.value = undefined
+  const query: Record<string, string> = { ...route.query } as Record<string, string>
+  delete query.relax
+  query.demandNo = no
+  await router.replace({ query })
+  await runMatch()
+}
+
 /** 按建议放宽重匹配：建议值合并为 relaxOverrides，经 query 传递重发起（不改写原档案版本） */
 async function rematchWithSuggestions(): Promise<void> {
   if (!insufficient.value || insufficient.value.relaxable.length === 0) return
@@ -195,7 +211,17 @@ onMounted(async () => {
   try {
     await ensureGuardianToken()
     readQuery()
+    // 建档列表始终尝试拉取：带 demandNo 时提供「切换档案」，不带时供选择发起
+    try {
+      demands.value = await listDemands()
+    } catch {
+      demands.value = []
+    }
     if (hasDemand.value) {
+      await runMatch()
+    } else if (demands.value.length > 0) {
+      demandNo.value = demands.value[0].demandNo
+      await router.replace({ query: { ...route.query, demandNo: demandNo.value } })
       await runMatch()
     }
   } catch (err) {
@@ -212,7 +238,22 @@ onMounted(async () => {
     <p v-if="pageError" class="banner banner-error">{{ pageError }}</p>
     <p v-if="loading" class="muted">加载中…</p>
 
-    <div v-if="!hasDemand" class="card">
+    <div v-if="!hasDemand && demands.length > 0" class="card">
+      <p>请选择要发起匹配的孩子建档：</p>
+      <ul class="demand-list">
+        <li v-for="item in demands" :key="item.demandNo">
+          <span class="demand-meta">
+            {{ item.studentNo }} · {{ GRADE_LABELS[item.gradeBand] ?? item.gradeBand }}
+            · {{ item.weakSubjects.join(' / ') }} · {{ item.mode }}
+            <span class="muted">（v{{ item.version }} {{ item.demandNo }}）</span>
+          </span>
+          <button type="button" @click="selectDemand(item.demandNo)">用该档案匹配</button>
+        </li>
+      </ul>
+      <RouterLink class="link-button ghost-link" to="/parent/demand">新建建档</RouterLink>
+    </div>
+
+    <div v-else-if="!hasDemand" class="card">
       <p>缺少需求档案编号，请先完成孩子建档。</p>
       <RouterLink class="link-button" to="/parent/demand">前往建档</RouterLink>
     </div>
@@ -223,6 +264,13 @@ onMounted(async () => {
       <button type="button" :disabled="matching" @click="runMatch">
         {{ matching ? '匹配中…' : '重新匹配' }}
       </button>
+      <select v-if="demands.length > 0" class="demand-switch" :value="demandNo" :disabled="matching"
+        @change="selectDemand(($event.target as HTMLSelectElement).value)">
+        <option v-for="item in demands" :key="item.demandNo" :value="item.demandNo">
+          {{ item.studentNo }} · {{ GRADE_LABELS[item.gradeBand] ?? item.gradeBand }} ·
+          {{ item.weakSubjects.join('/') }}
+        </option>
+      </select>
     </div>
 
     <!-- 409 候选不足：原因 + 可放宽项 -->
@@ -363,6 +411,30 @@ onMounted(async () => {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+}
+.demand-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+}
+.demand-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px dashed #e5e6eb;
+}
+.demand-meta {
+  color: #1d2129;
+}
+.demand-switch {
+  padding: 5px 8px;
+  border: 1px solid #e5e6eb;
+  border-radius: 4px;
+  background: #fff;
+  color: #1d2129;
+  max-width: 260px;
 }
 .candidate-head {
   display: flex;

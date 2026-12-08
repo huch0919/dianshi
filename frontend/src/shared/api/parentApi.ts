@@ -60,6 +60,22 @@ export function createDemand(body: DemandCreate): Promise<Demand> {
   return apiPost<Demand>('/v1/demands', body)
 }
 
+/** 需求档案摘要（GET /v1/demands 列表项，契约外只读扩展，供匹配页选择发起） */
+export interface DemandSummary {
+  demandNo: string
+  studentNo: string
+  gradeBand: string
+  weakSubjects: string[]
+  mode: string
+  version: number
+  minorFlag: boolean
+}
+
+/** GET /v1/demands：列出当前家长名下有效需求档案（匹配页无 demandNo 时选择发起） */
+export function listDemands(): Promise<DemandSummary[]> {
+  return apiGet<DemandSummary[]>('/v1/demands')
+}
+
 /** PUT /v1/demands/{demandNo}：修改档案（生成新版本 version+1，旧版本保留） */
 export function updateDemand(demandNo: string, body: DemandCreate): Promise<Demand> {
   return apiPut<Demand>(`/v1/demands/${encodeURIComponent(demandNo)}`, body)

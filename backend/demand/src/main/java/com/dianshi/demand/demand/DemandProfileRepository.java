@@ -118,6 +118,30 @@ public class DemandProfileRepository {
         return rows.stream().findFirst();
     }
 
+    /**
+     * 监护人名下每个学生的当前有效需求（active=1），供家长端选择已建档需求发起匹配。
+     * join student_profile 取 student_no/grade_band/minor_flag，按 demand_no 稳定排序。
+     */
+    public List<DemandSummary> listActiveByGuardian(long guardianAccountId) {
+        return jdbcTemplate.query("""
+                SELECT d.demand_no, d.version, d.weak_subjects, d.mode,
+                       s.student_no, s.grade_band, s.minor_flag
+                FROM demand_profile d
+                JOIN student_profile s ON s.id = d.student_id
+                WHERE s.guardian_account_id = ? AND d.active = 1
+                ORDER BY d.demand_no
+                """,
+                (rs, rowNum) -> new DemandSummary(
+                        rs.getString("demand_no"),
+                        rs.getString("student_no"),
+                        rs.getString("grade_band"),
+                        readJson(rs, "weak_subjects", STRING_LIST),
+                        rs.getString("mode"),
+                        rs.getInt("version"),
+                        rs.getBoolean("minor_flag")),
+                guardianAccountId);
+    }
+
     /** 该学生累计版本行数（创建新版本时顺延版本号，保证 uk_student_version 不冲突）。 */
     public long countByStudentId(long studentId) {
         Long count = jdbcTemplate.queryForObject(
