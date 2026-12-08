@@ -49,6 +49,8 @@ const saving = ref(false)
 const pageError = ref('')
 const saveError = ref('')
 const saveSuccess = ref('')
+/** 教师账号尚未完成入驻（无 teacher 档案）：展示引导而非原始 404 */
+const notOnboarded = ref(false)
 
 const edit = reactive({
   styleTagsInput: '',
@@ -153,7 +155,12 @@ onMounted(async () => {
       addAvailability()
     }
   } catch (err) {
-    pageError.value = err instanceof Error ? err.message : '档案加载失败，请稍后重试'
+    // 404 表示该教师账号尚未提交入驻申请、无档案，引导去入驻而非抛原始错误
+    if (err instanceof ApiError && (err.status === 404 || err.code === 40400)) {
+      notOnboarded.value = true
+    } else {
+      pageError.value = err instanceof Error ? err.message : '档案加载失败，请稍后重试'
+    }
   } finally {
     loading.value = false
   }
@@ -165,6 +172,13 @@ onMounted(async () => {
     <h1>我的教师档案</h1>
     <p v-if="pageError" class="banner banner-error">{{ pageError }}</p>
     <p v-if="loading" class="muted">加载中…</p>
+
+    <!-- 尚未入驻：引导提交入驻申请 -->
+    <div v-if="notOnboarded" class="card">
+      <h2>尚未完成入驻</h2>
+      <p class="muted">当前教师账号还没有档案，请先提交入驻申请，运营审核通过后即可查看和编辑教师档案。</p>
+      <p><RouterLink class="link-button" to="/teacher/onboarding">前往入驻申请</RouterLink></p>
+    </div>
 
     <!-- 对外可见信息展示 -->
     <div v-if="profile" class="card">
@@ -377,5 +391,14 @@ button.ghost {
 }
 .muted {
   color: #86909c;
+}
+.link-button {
+  display: inline-block;
+  padding: 6px 14px;
+  border: 1px solid #165dff;
+  background: #165dff;
+  color: #fff;
+  border-radius: 4px;
+  text-decoration: none;
 }
 </style>

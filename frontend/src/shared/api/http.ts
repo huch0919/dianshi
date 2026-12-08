@@ -94,9 +94,13 @@ function parseEnvelope<T>(status: number, payload: unknown, fallbackMessage = '�
     return envelope.data
   }
   if (payload && typeof payload === 'object') {
+    const body = payload as Record<string, unknown>
+    // 2xx 且非 ApiResult 包装：视为裸成功响应体（如 POST /v1/auth/token 返回 {token,...}），直接返回
+    if (status >= 200 && status < 300 && typeof body.code !== 'string') {
+      return payload as T
+    }
     // 契约 Error 结构（如 InsufficientTeachers）：code 为字符串错误码，
     // ApiError.code 取 HTTP 状态码，附加字段并入 details
-    const body = payload as Record<string, unknown>
     const message = typeof body.message === 'string' && body.message ? body.message : fallbackMessage
     const traceId = typeof body.traceId === 'string' ? body.traceId : undefined
     throw new ApiError(status, message, { status, traceId, details: extractErrorDetails(body) })
