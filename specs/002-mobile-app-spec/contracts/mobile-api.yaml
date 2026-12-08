@@ -1,0 +1,638 @@
+openapi: 3.1.0
+info:
+  title: 点师 · 移动端接入 API
+  version: 0.1.0
+  description: |
+    微信小程序渠道**新增**的认证、绑定、订阅消息、行程位置点与手动打卡契约。
+    本文件**只定义移动端引入的新端点**；家长/教师既有业务端点（/v1/demands、/v1/matches、
+    /v1/orders、/v1/teacher/* 等）完全复用 001 基线契约，移动端不新增、不放宽、不改语义
+    （spec FR-120、宪法 I）。
+    约定与基线一致：所有金额为整数「分」；所有写操作 MUST 携带 `Idempotency-Key` 头；
+    鉴权沿用现有 JWT（`JwtTokenService`），`/v1/auth/wechat/*` 为登录前匿名可达，
+    其余端点经 `AuthInterceptor` 按路径前缀强制角色。
+    微信支付相关端点受 `dianshi.wechat.pay.enabled` 开关保护，默认关闭（research R1 合入闸门）。
+tags:
+  - name: wechat-auth
+    description: 微信身份登录与账号绑定（FR-101/FR-102/FR-121）
+  - name: notify
+    description: 订阅消息一次性授权票据（FR-114/FR-115/FR-116）
+  - name: trip
+    description: 节点式行程共享与位置点（FR-117/FR-119，R5）
+  - name: checkin
+    description: 到课打卡与手动确认（FR-112）
+  - name: escrow-pay
+    description: 微信支付入托管代收（R1 闸门，默认关闭）
+security:
+  - bearerAuth: []
+paths:
+  /v1/auth/wechat/login:
+    post:
+      tags: [wechat-auth]
+      summary: 微信 code 换取登录态（FR-101/FR-103）
+      description: |
+        `wx.login()` 得到 code，服务端 `code2Session` 换 openid 后查 `wechat_binding`：
+        命中 ACTIVE 绑定 → 用绑定的账号直接签发标准 JWT；未命中 → 返回 `bound=false`，
+        客户端据此进入手机号授权绑定流程。AppSecret 仅服务端使用，MUST NOT 下发前端。
+      operationId: wechatLogin
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  maxLength: 128
+                  description: wx.login() 返回的临时登录凭证
+      responses:
+        '200':
+          description: 已绑定返回 JWT；未绑定返回 bound=false 引导绑定
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WechatLoginResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /v1/auth/wechat/bind:
+    post:
+      tags: [wechat-auth]
+      summary: 手机号授权后绑定平台账号（FR-102/FR-121）
+      description: |
+        `getPhoneNumber` 得到 phoneCode，服务端换真实手机号后按 FR-121 处理：
+        - 命中既有家长（GUARDIAN）账号 → 绑定该账号；
+        - 命中既有教师（TEACHER）账号 → 409，引导入驻（MUST NOT 因登录自动开通教师）；
+        - 无任何账号 → 自动开通 GUARDIAN 账号并绑定；
+        绑定成功建立 `wechat_binding`（一微信一账号一角色）与 `account_phone` 映射，
+        写 `audit_log(WECHAT_BIND)`。手机号明文仅入 `ds_pii`，域库只存 `phone_ref` 与加盐 `phone_hash`。
+      operationId: wechatBind
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, phoneCode]
+              properties:
+                code:
+                  type: string
+                  maxLength: 128
+                  description: 与 login 同源的 wx.login code（或本次重新获取）
+                phoneCode:
+                  type: string
+                  maxLength: 128
+                  description: getPhoneNumber 回调返回的动态令牌
+      responses:
+        '201':
+          description: 绑定成功，返回 JWT 与账号信息
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WechatLoginResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: 绑定冲突：微信已绑他账号 / 命中教师账号 / 二次放号不一致（禁止静默迁移）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BindConflict'
+
+  /v1/account/wechat-binding:
+    get:
+      tags: [wechat-auth]
+      summary: 查询当前账号的微信绑定（FR-102）
+      description: |
+        MUST NOT 置于 `/v1/auth/` 前缀（该前缀被匿名放行、不解析 JWT）。`/v1/account/` 需登录但不限定角色。
+      operationId: getWechatBinding
+      responses:
+        '200':
+          description: 当前 ACTIVE 绑定信息（脱敏手机号）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WechatBindingView'
+        '404':
+          description: 当前账号无 ACTIVE 微信绑定
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags: [wechat-auth]
+      summary: 解绑微信（二次确认后调用，保留历史）
+      description: 旧绑定置 `UNBOUND`（保留记录、禁止物理删除），写 `audit_log(WECHAT_UNBIND)`。
+      operationId: unbindWechat
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 解绑成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  bindingNo:
+                    type: string
+                  status:
+                    type: string
+                    enum: [UNBOUND]
+                  unboundAt:
+                    type: string
+                    format: date-time
+        '404':
+          description: 当前账号无 ACTIVE 微信绑定
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /v1/notify/subscriptions:
+    post:
+      tags: [notify]
+      summary: 登记一次性订阅消息授权票据（FR-114）
+      description: |
+        客户端 `wx.requestSubscribeMessage` 成功后登记票据，写入 `subscribe_grant`（status=PENDING）。
+        `templateId` MUST 由服务端按 `eventType` 从配置解析，客户端 MUST NOT 传入模板 ID。
+      operationId: registerSubscription
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscribeGrantCreate'
+      responses:
+        '201':
+          description: 票据已登记
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscribeGrantView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: 同事件同接收同业务引用已存在票据（uk_dedupe 命中，FR-116）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags: [notify]
+      summary: 查询本人订阅票据与下发记录（FR-115 应用内兜底）
+      operationId: listSubscriptions
+      parameters:
+        - name: eventType
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/SubscribeEventType'
+      responses:
+        '200':
+          description: 当前账号的订阅记录
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SubscribeGrantView'
+
+  /v1/teacher/safety/trip-share:
+    post:
+      tags: [trip]
+      summary: 开启/关闭某课次的行程共享（FR-117）
+      description: |
+        写 Redis 键 `trip:share:{lessonNo}`（TTL = 课次结束后 2h）。
+        **路径/方法/响应体对齐前端既有约定** `teacherApi.setTripShare`（Web 教师安全中心页已在调用）。
+        开启后教师首访打卡才被放行（`CheckinService` 首访门禁读此开关）。仅课次所属教师本人可操作（403）。
+      operationId: setTripShare
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lessonNo, enabled]
+              properties:
+                lessonNo:
+                  type: string
+                enabled:
+                  type: boolean
+      responses:
+        '200':
+          description: 当前行程共享状态（供 Web/移动端一致渲染）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lessonNo:
+                    type: string
+                  tripShared:
+                    type: boolean
+                  etaMinutes:
+                    type: integer
+                    nullable: true
+        '403':
+          description: 非本课次教师
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /v1/teacher/lessons/{lessonNo}/trip-points:
+    post:
+      tags: [trip]
+      summary: 上报节点式位置点（出发/到达/手动更新）
+      description: |
+        一次上报一行，只追加不修改，写 `trip_point`。
+        `recordedAt` MUST 落在课次预约时段 ±2h 内，越界返回 422（防批量回填历史轨迹）。
+        仅节点式：MUST NOT 依赖持续后台轨迹采集（Out of Scope）。仅课次所属教师可写（403）。
+      operationId: recordTripPoint
+      parameters:
+        - $ref: '#/components/parameters/LessonNo'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TripPointCreate'
+      responses:
+        '201':
+          description: 位置点已记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripPointView'
+        '403':
+          description: 非本课次教师
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: recordedAt 越界或 point_type 非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /v1/parent/lessons/{lessonNo}/trip:
+    get:
+      tags: [trip]
+      summary: 家长查看课次行程（FR-117/FR-119）
+      description: |
+        返回 `{lessonNo, tripShared, etaMinutes, lastPoint, updatedAt}`，字段**必须**对齐
+        前端既有 `parentApi.TripStatus`（`tripShared/etaMinutes/updatedAt`），避免 Web 端二次改动。
+        仅该课次所属学生的监护人与运营可读；无位置点时 `lastPoint=null`、前端显示「教师尚未开始行程」，
+        MUST NOT 返回过期位置。
+      operationId: getParentTrip
+      parameters:
+        - $ref: '#/components/parameters/LessonNo'
+      responses:
+        '200':
+          description: 行程状态与最近位置点
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripStatus'
+        '403':
+          description: 非本课次关联监护人
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 课次不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /v1/teacher/lessons/{lessonNo}/checkin-manual:
+    post:
+      tags: [checkin]
+      summary: 无定位手动确认到课（FR-112，降级不拦截）
+      description: |
+        定位不可用时的独立动作（不改造既有有定位打卡）。写
+        `safety_event(event_type=CHECKIN, latitude=NULL, longitude=NULL,
+        summary='手动确认到课（无定位来源）…')`，运营/纠纷场景可一眼辨识数据来源。
+        首访仍需已开启行程共享（与有定位打卡同一门禁）。仅课次所属教师可操作（403）。
+      operationId: manualCheckin
+      parameters:
+        - $ref: '#/components/parameters/LessonNo'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 手动确认已留痕（source=MANUAL_CONFIRM，无坐标）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualCheckinResult'
+        '403':
+          description: 非本课次教师
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 首访未开启行程共享
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /v1/orders/{orderNo}/wechat-pay-params:
+    post:
+      tags: [escrow-pay]
+      summary: 取得微信支付入托管的小程序支付参数（R1 闸门 · 默认关闭）
+      description: |
+        **受 `dianshi.wechat.pay.enabled` 保护，默认 503 关闭。** 开关关闭时本端点不注册。
+        正确姿势：向**托管方**发起微信支付代收下单，返回小程序 `requestPayment` 参数；
+        资金直达第三方托管，平台不过账（宪法 II），订单状态机 `CREATED→PAID→IN_ESCROW` 由
+        既有 DEPOSIT 回调推进，本端点不改 `POST /v1/orders` 建单语义。**R1 验证通过前 MUST NOT 合入主干**。
+      operationId: getWechatPayParams
+      parameters:
+        - $ref: '#/components/parameters/OrderNo'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 微信支付参数（来自托管方代收下单）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WechatPayParams'
+        '404':
+          description: 订单不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 订单状态不允许发起支付（非 CREATED）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: 微信支付通道未启用（`dianshi.wechat.pay.enabled=false`）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        maxLength: 96
+      description: 幂等键，写操作必填，语义与基线一致
+    LessonNo:
+      name: lessonNo
+      in: path
+      required: true
+      schema:
+        type: string
+    OrderNo:
+      name: orderNo
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: 参数校验失败
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: 未认证或登录已过期
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    WechatLoginResult:
+      type: object
+      required: [bound]
+      properties:
+        bound:
+          type: boolean
+          description: 该 openid 是否已绑定平台账号；false 时客户端进入手机号授权绑定
+        token:
+          type: string
+          description: 已绑定/绑定成功时签发的标准 JWT（复用 JwtTokenService）
+        accountId:
+          type: integer
+          format: int64
+        accountNo:
+          type: string
+        role:
+          type: string
+          enum: [GUARDIAN, TEACHER]
+          description: 决定移动端进入家长还是教师界面
+        newAccount:
+          type: boolean
+          description: FR-121：本次是否自动开通了新的家长账号
+        bindingNo:
+          type: string
+    BindConflict:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          properties:
+            reason:
+              type: string
+              enum: [OPENID_ALREADY_BOUND, PHONE_IS_TEACHER, PHONE_SECONDARY_ISSUE]
+              description: |
+                OPENID_ALREADY_BOUND：该微信已绑其它账号（换绑需先解绑）；
+                PHONE_IS_TEACHER：命中未入驻/已入驻教师账号，引导入驻，不自动开通；
+                PHONE_SECONDARY_ISSUE：手机号换主与当前绑定不一致，禁静默迁移，转人工核验。
+    WechatBindingView:
+      type: object
+      properties:
+        bindingNo:
+          type: string
+        role:
+          type: string
+          enum: [GUARDIAN, TEACHER]
+        maskedPhone:
+          type: string
+          description: 脱敏手机号（如 138****8000），仅用于展示；密文在 ds_pii
+        boundAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [ACTIVE]
+    SubscribeEventType:
+      type: string
+      enum: [LESSON_REMINDER, CONFIRM_LESSON_NUDGE, VERIFY_RESULT, REFUND_PROGRESS]
+      description: 订阅事件类型白名单（与运营文案一一对应）
+    SubscribeGrantCreate:
+      type: object
+      required: [eventType]
+      properties:
+        eventType:
+          $ref: '#/components/schemas/SubscribeEventType'
+        bizRef:
+          type: string
+          maxLength: 64
+          description: 业务引用（lessonNo/orderNo 等），用于去重与溯源
+    SubscribeGrantView:
+      type: object
+      properties:
+        grantNo:
+          type: string
+        eventType:
+          $ref: '#/components/schemas/SubscribeEventType'
+        status:
+          type: string
+          enum: [PENDING, SENT, FAILED, EXPIRED]
+        bizRef:
+          type: string
+          nullable: true
+        sentAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    TripPointType:
+      type: string
+      enum: [DEPART, ARRIVE, MANUAL]
+    TripPointCreate:
+      type: object
+      required: [pointType, latitude, longitude, recordedAt]
+      properties:
+        pointType:
+          $ref: '#/components/schemas/TripPointType'
+        latitude:
+          type: number
+          format: double
+          description: WGS-84，与 safety_event 同精度口径
+        longitude:
+          type: number
+          format: double
+        accuracyM:
+          type: integer
+          nullable: true
+          description: 定位精度（米），客户端上报
+        recordedAt:
+          type: string
+          format: date-time
+          description: 客户端采集时间，MUST 落在课次预约时段 ±2h 内
+    TripPointView:
+      type: object
+      properties:
+        pointNo:
+          type: string
+        pointType:
+          $ref: '#/components/schemas/TripPointType'
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        source:
+          type: string
+          enum: [DEVICE, MANUAL_CONFIRM]
+        recordedAt:
+          type: string
+          format: date-time
+    TripStatus:
+      type: object
+      required: [lessonNo, tripShared, updatedAt]
+      properties:
+        lessonNo:
+          type: string
+        tripShared:
+          type: boolean
+          description: 行程共享开关（对齐前端 TripStatus.tripShared）
+        etaMinutes:
+          type: integer
+          nullable: true
+          description: 预计到达分钟数（沿用基线 ETA，对齐 TripStatus.etaMinutes）
+        lastPoint:
+          allOf:
+            - $ref: '#/components/schemas/TripPointView'
+          description: 最近一个位置点；无位置点时整体为 null
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          description: 状态更新时间（对齐 TripStatus.updatedAt）
+    ManualCheckinResult:
+      type: object
+      properties:
+        checkinNo:
+          type: string
+        checkedInAt:
+          type: string
+          format: date-time
+        source:
+          type: string
+          enum: [MANUAL_CONFIRM]
+          description: 显式标记无定位来源，不伪装为有定位打卡
+        located:
+          type: boolean
+          description: 固定 false
+    WechatPayParams:
+      type: object
+      description: 微信 requestPayment 参数（由托管方代收下单返回，平台不经手资金）
+      properties:
+        orderNo:
+          type: string
+        timeStamp:
+          type: string
+        nonceStr:
+          type: string
+        package:
+          type: string
+        signType:
+          type: string
+          enum: [RSA, MD5, HMAC-SHA256]
+        paySign:
+          type: string
+        escrowTxnNo:
+          type: string
+          description: 托管方代收流水号，用于与订单对账（1:1）
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: BIND_CONFLICT
+        message:
+          type: string
+        traceId:
+          type: string

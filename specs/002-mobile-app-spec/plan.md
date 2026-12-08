@@ -32,7 +32,7 @@
   与 `notify`，用接口隔离，测试期用假实现
 - 小程序：`@tarojs/*`、现有 `frontend` 的 API 类型可通过 `openapi-typescript` 从契约再生成复用
 
-**Storage**: 复用三库（`ds_domain` 新增 `wechat_binding`、`trip_point`；PII 敏感项仍入 `ds_pii`）。
+**Storage**: 复用三库（`ds_domain` 新增 `wechat_binding`、`account_phone`、`trip_point`、`subscribe_grant`；PII 敏感项仍入 `ds_pii`）。
 微信 AppSecret/订阅模板 ID 走配置中心/环境变量，MUST NOT 入库明文（宪法「密钥不入业务库」）。
 
 **Testing**:
@@ -54,7 +54,8 @@
 - 小程序约束：无后台持续定位（需专项类目）、订阅消息「一次授权一次下发」、包体 ≤2MB（主包）
 - 鉴权：MUST 复用现有 `AuthInterceptor` 的角色前缀强制（`/v1/demands`→GUARDIAN 等），移动端不得放宽
 
-**Scale/Scope**: MVP——家长 12 页 + 教师 8 页 + 通用 4 页 ≈ **24 屏**；后端新增约 3 张表、
+**Scale/Scope**: MVP——家长 12 页 + 教师 8 页 + 通用 4 页 ≈ **24 屏**；后端新增 4 张表
+（`wechat_binding`/`account_phone`/`trip_point`/`subscribe_grant`）、
 6–8 个新端点、1 个 notify 能力包；不含运营移动端、不含原生 App、不含实时轨迹。
 
 ## Constitution Check
