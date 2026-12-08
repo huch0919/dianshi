@@ -17,13 +17,20 @@ const GRADE_OPTIONS: { value: GradeBand; label: string }[] = [
   { value: 'ADULT', label: '成人' }
 ]
 
+/** 薄弱科目候选：平台同时受理学科类与非学科类（宪法 VIII / FR-036） */
 const SUBJECT_OPTIONS: { value: string; label: string }[] = [
   { value: 'CHINESE', label: '语文' },
   { value: 'MATH', label: '数学' },
   { value: 'ENGLISH', label: '英语' },
   { value: 'PHYSICS', label: '物理' },
   { value: 'CHEMISTRY', label: '化学' },
-  { value: 'BIOLOGY', label: '生物' }
+  { value: 'BIOLOGY', label: '生物' },
+  { value: 'ART', label: '美术' },
+  { value: 'MUSIC', label: '音乐' },
+  { value: 'PIANO', label: '钢琴' },
+  { value: 'BASKETBALL', label: '篮球' },
+  { value: 'SWIMMING', label: '游泳' },
+  { value: 'CODING', label: '编程' }
 ]
 
 const PERSONALITY_OPTIONS: string[] = ['耐心', '严格', '活泼', '启发式', '游戏化', '鼓励型']

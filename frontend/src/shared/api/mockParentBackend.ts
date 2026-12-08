@@ -240,7 +240,13 @@ const SUBJECT_LABELS: Record<string, string> = {
   ENGLISH: '英语',
   PHYSICS: '物理',
   CHEMISTRY: '化学',
-  BIOLOGY: '生物'
+  BIOLOGY: '生物',
+  ART: '美术',
+  MUSIC: '音乐',
+  PIANO: '钢琴',
+  BASKETBALL: '篮球',
+  SWIMMING: '游泳',
+  CODING: '编程'
 }
 
 const MODE_LABELS: Record<DemandMode, string> = {
