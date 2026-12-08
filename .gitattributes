@@ -1,5 +1,7 @@
 # ---------- 换行符归一 ----------
-* text=auto
+# 入库一律 LF；工作区也强制 LF（配 core.autocrlf=true 也不影响），
+# 消除 index=LF / worktree=CRLF 的长期不一致与协作者环境差异
+* text=auto eol=lf
 
 # PowerShell 脚本在 Windows 上运行，统一 CRLF，防止 LF/CRLF 反复翻转（BOM 噪声复发）
 *.ps1 text eol=crlf
@@ -11,3 +13,19 @@
 # Windows 批处理统一 CRLF
 *.bat text eol=crlf
 *.cmd text eol=crlf
+
+# ---------- 二进制文件：不做换行转换、不当作文本 diff ----------
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.pdf binary
+*.jar binary
+*.war binary
+*.zip binary
+*.gz binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
