@@ -54,7 +54,7 @@ ArchUnit（模块边界与依赖方向断言）、契约测试（OpenAPI 请求/
 | V 评价真实性 | `review.order_id` 唯一约束；评价权重由设备/关系链/履约规则计算并落 `weight_bps` | PASS |
 | VI 积分不可变现 | `credit_event` 事件类型枚举白名单；无提现/转让端点；积分不参与任何金额计算（ArchUnit + 代码评审） | PASS |
 | VII 教师数据主权 | `catalog` 提供全量导出任务，输出压缩包，含评价原文（脱敏家长身份） | PASS |
-| VIII 合规边界 | `catalog` 学科类目黑名单拦截；`teacher.verify_status` 为推荐前置；PII 库未成年人标记 + 导出口径开关 | PASS |
+| VIII 合规边界 | 学科与非学科全科目受理（无科目黑名单）；`teacher.verify_status` 为推荐前置；PII 库未成年人标记 + 导出口径开关 | PASS |
 
 **Gate 结果**：无违反项，无需 Complexity Tracking 例外记录。
 

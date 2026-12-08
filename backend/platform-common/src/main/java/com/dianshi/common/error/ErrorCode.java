@@ -18,7 +18,8 @@ public enum ErrorCode {
     MINOR_CONSENT_REQUIRED(42200, 422, "缺少监护人同意"),
     // 契约 POST /v1/matches 仅声明 409（InsufficientTeachers），故 HTTP 状态取 409
     INSUFFICIENT_TEACHERS(42201, 409, "可用教师不足"),
-    SUBJECT_NOT_ALLOWED(42202, 422, "学科类培训不支持受理"),
+    // 42202 曾用于「学科类培训不支持受理」（已废弃：平台定位含 K12 学科与非学科，不再拦截），
+    // 该号段永久保留、不得重新分配，避免历史日志与客户端把旧码误读成新含义。
     // T106：积分兑换权益类型仅限白名单三值（不可兑换现金/抵扣课时费）
     CREDIT_ITEM_NOT_ALLOWED(42203, 422, "积分兑换权益类型不在白名单"),
     CREDIT_INSUFFICIENT(40905, 409, "可用积分不足"),

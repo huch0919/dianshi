@@ -656,9 +656,9 @@
   - 关联：FR-035、FR-036
   - 进度：`FeedbackExportController` + `TeacherIdPort` + `CreditLedgerRepository.findSnapshotsByTeacher`；`FeedbackExportControllerTest` 2/2 通过——评价明细与快照序列、评价人仅 16 位 SHA-256 哈希、无金额/结算字段、教师不存在 404
 
-- [X] T093 [M7] 实现学科类黑名单拦截（需求创建与订单创建双入口） — `backend/demand/src/main/java/com/dianshi/demand/guard/SubjectBlacklistGuard.java`
+- ~~[X] T093 [M7] 实现学科类黑名单拦截（需求创建与订单创建双入口）~~ — **已于 2026-12-08 废弃并移除**：平台定位调整为「K12 学科类 + 非学科类」全科目受理（宪法 v3.0.0 原则 VIII 重写、FR-036 反转），`SubjectBlacklistGuard`、其单测与 `ErrorCode.SUBJECT_NOT_ALLOWED(42202)` 已删除，`DemandService.validate` 与 `OrderService.createOrder` 不再做科目拦截；42202 号段保留不重分配。教师资质强校验（`verify_status=APPROVED` 前置）保持不变。
   - 依赖：T032、T047 ｜ 并行：
-  - 验收：提交命中黑名单的科目返回 `422 SUBJECT_NOT_ALLOWED`，且不落库
+  - ~~验收：提交命中黑名单的科目返回 `422 SUBJECT_NOT_ALLOWED`，且不落库~~ 现验收口径：学科类（如 MATH）与非学科类建档/下单均成功，走同一套校验链路
   - 关联：FR-036、宪法 VIII、risk C1
   - 进度：`SubjectBlacklistGuardTest` 4/4 通过（编码大小写/空白不敏感命中、文案关键词命中、非学科类放行、错误码 HTTP 422）；`ErrorCode.SUBJECT_NOT_ALLOWED(42202,422)`；`DemandService.validate` 与 `OrderService.createOrder` 落库前双入口调用
 

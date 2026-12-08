@@ -14,7 +14,7 @@
 
 | 库 | 表 |
 |---|---|
-| `ds_domain` | teacher、student_profile、demand_profile、match_result、trial_lesson、`order`、lesson、review、credit_event、credit_snapshot、dispute、idempotency_record、outbox_message、audit_log、subject_blacklist |
+| `ds_domain` | teacher、student_profile、demand_profile、match_result、trial_lesson、`order`、lesson、review、credit_event、credit_snapshot、dispute、idempotency_record、outbox_message、audit_log |
 | `ds_settlement` | settlement_ledger、escrow_account、refund_record、reconcile_batch |
 | `ds_pii` | pii_person、pii_guardian_consent、pii_device_fingerprint |
 
@@ -482,9 +482,6 @@ EXPORT_FAILURE/APPEAL）、`subject_ref`、`reason`、`status`（OPEN/PROCESSING
 
 **audit_log**：`id`、`actor_account_id`、`actor_role`、`action`、`target_no`、`before` JSON、
 `after` JSON、`reason`、`created_at`；`idx_target (target_no, created_at)`、`idx_actor (actor_account_id, created_at)`。
-
-**subject_blacklist**：`subject_code`、`subject_name`、`k12_flag`、`reason`、`effective_at`；
-`uk_subject_code`。用于原则 VIII 的学科类拦截。
 
 ---
 

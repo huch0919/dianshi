@@ -12,7 +12,6 @@ import java.util.UUID;
 import com.dianshi.common.audit.AuditContext;
 import com.dianshi.common.error.BusinessException;
 import com.dianshi.common.error.ErrorCode;
-import com.dianshi.demand.guard.SubjectBlacklistGuard;
 import com.dianshi.demand.privacy.MinorDataGuard;
 import com.dianshi.demand.student.StudentProfile;
 import com.dianshi.demand.student.StudentProfileRepository;
@@ -179,8 +178,6 @@ public class DemandService {
             throw new BusinessException(ErrorCode.MINOR_CONSENT_REQUIRED,
                     "缺少必填字段：" + String.join("、", missing));
         }
-        // T093：学科类黑名单（需求创建入口），命中即拒绝且不落库
-        SubjectBlacklistGuard.assertAllowed(cmd.weakSubjects(), cmd.learningGoal());
         if (!GRADE_BANDS.contains(cmd.gradeBand())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "学段不合法：" + cmd.gradeBand());
         }

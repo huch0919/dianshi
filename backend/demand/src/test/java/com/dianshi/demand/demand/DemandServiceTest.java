@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -133,6 +134,43 @@ class DemandServiceTest {
         ArgumentCaptor<GuardianConsentRecord> consentCaptor = ArgumentCaptor.forClass(GuardianConsentRecord.class);
         verify(consentRepository).insert(consentCaptor.capture());
         assertThat(consentCaptor.getValue().personRef()).isEqualTo("PS-ST0001");
+    }
+
+    /**
+     * FR-036（2026-12-08 反转）：平台同时受理学科类与非学科类需求，科目不再被拦截。
+     * 使用标准学科编码 MATH/CHINESE/ENGLISH（旧黑名单集合内的值）建档必须成功。
+     */
+    @Test
+    void k12SchoolSubjectDemandsAreAcceptedWithoutBlacklistInterception() {
+        when(studentRepository.insert(any(StudentProfile.class))).thenReturn(90L, 91L, 92L);
+        when(demandRepository.insertNewVersion(any(DemandProfile.class))).thenReturn(900L, 901L, 902L);
+
+        DemandCreateCommand math = new DemandCreateCommand("ST-K12-1", "PRIMARY",
+                new DemandCreateCommand.GuardianConsent(true, "pv-2026", "APP"),
+                List.of("MATH"), List.of("细致"), "同步数学培优",
+                10000L, 20000L,
+                List.of(Map.of("dayOfWeek", 3, "startTime", "18:00", "endTime", "20:00")),
+                "ONLINE", null);
+        DemandCreateCommand chinese = new DemandCreateCommand("ST-K12-2", "JUNIOR",
+                new DemandCreateCommand.GuardianConsent(true, "pv-2026", "APP"),
+                List.of("CHINESE"), List.of("活跃"), "语文阅读与写作",
+                12000L, 22000L,
+                List.of(Map.of("dayOfWeek", 6, "startTime", "09:00", "endTime", "11:00")),
+                "OFFLINE", "39.9042,116.4074");
+        DemandCreateCommand english = new DemandCreateCommand("ST-K12-3", "ADULT", null,
+                List.of("ENGLISH"), List.of("独立"), "英语口语交流",
+                15000L, 25000L,
+                List.of(Map.of("dayOfWeek", 7, "startTime", "14:00", "endTime", "16:00")),
+                "ONLINE", null);
+
+        assertThat(service.createDemand(777L, math).demandNo()).startsWith("D");
+        assertThat(service.createDemand(777L, chinese).demandNo()).startsWith("D");
+        assertThat(service.createDemand(777L, english).demandNo()).startsWith("D");
+
+        ArgumentCaptor<DemandProfile> captor = ArgumentCaptor.forClass(DemandProfile.class);
+        verify(demandRepository, times(3)).insertNewVersion(captor.capture());
+        assertThat(captor.getAllValues()).extracting(DemandProfile::weakSubjects)
+                .containsExactly(List.of("MATH"), List.of("CHINESE"), List.of("ENGLISH"));
     }
 
     @Test
