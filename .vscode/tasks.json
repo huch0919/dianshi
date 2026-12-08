@@ -1,0 +1,131 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "点师 · 中间件启动（MySQL/Redis/ES/RocketMQ）",
+      "detail": "docker compose up -d，首次会拉镜像；MySQL 首次启动自动执行 mysql/init 建库脚本",
+      "type": "shell",
+      "command": "docker compose -f backend/deploy/docker-compose.yml up -d",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "group": "1-依赖" }
+    },
+    {
+      "label": "点师 · 中间件状态",
+      "type": "shell",
+      "command": "docker compose -f backend/deploy/docker-compose.yml ps",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "group": "1-依赖" }
+    },
+    {
+      "label": "点师 · 后端打包",
+      "detail": "重打前需先停掉运行中的 java 进程，否则 jar 被占用导致失败",
+      "type": "shell",
+      "command": "& 'D:\\Program Files\\JetBrains\\IntelliJ IDEA Community Edition 2025.1.1.1\\plugins\\maven\\lib\\maven3\\bin\\mvn.cmd' -f backend/pom.xml -q clean package '-DskipTests'",
+      "options": {
+        "env": {
+          "JAVA_HOME": "D:\\Program Files\\JetBrains\\IntelliJ IDEA Community Edition 2025.1.1.1\\jbr"
+        }
+      },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "group": "2-后端" }
+    },
+    {
+      "label": "点师 · 后端启动（8080）",
+      "detail": "用 JBR 21 运行（PATH 上的 java 是 JDK 8，不能直接用）；MQ_ENABLED=true 打开消息链路",
+      "type": "shell",
+      "command": "& 'D:\\Program Files\\JetBrains\\IntelliJ IDEA Community Edition 2025.1.1.1\\jbr\\bin\\java.exe' -jar backend\\platform-bootstrap\\target\\platform-bootstrap-0.1.0-SNAPSHOT.jar",
+      "options": {
+        "env": { "MQ_ENABLED": "true" },
+        "cwd": "${workspaceFolder}"
+      },
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "dianshi-backend",
+        "fileLocation": [
+          "absolute"
+        ],
+        "pattern": {
+          "regexp": "^\\d{4}-\\d{2}-\\d{2}T[\\d:.+]+\\s+(ERROR|WARN)\\s+\\S+\\s*:\\s*(.*)$",
+          "severity": 1,
+          "message": 2
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Starting DianshiApplication",
+          "endsPattern": "Started DianshiApplication|APPLICATION FAILED TO START"
+        }
+      },
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "2-后端" }
+    },
+    {
+      "label": "点师 · 前端构建（产出 dist 供 8080 托管）",
+      "detail": "后端 StaticSpaConfig 按请求读盘，构建后无需重启后端",
+      "type": "shell",
+      "command": "npm run build",
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "group": "3-前端" }
+    },
+    {
+      "label": "点师 · 依赖准备（中间件 + 前端构建）",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "点师 · 中间件启动（MySQL/Redis/ES/RocketMQ）",
+        "点师 · 前端构建（产出 dist 供 8080 托管）"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "点师 · 一键启动系统",
+      "detail": "中间件 → 前端构建 → 后端启动（不打包，用已有 jar）",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "点师 · 依赖准备（中间件 + 前端构建）",
+        "点师 · 后端启动（8080）"
+      ],
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "点师 · 重新打包并启动",
+      "detail": "改了 Java 源码后用这个：打包 → 一键启动",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "点师 · 后端打包",
+        "点师 · 一键启动系统"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "点师 · 前端开发服务器（5173，热更新）",
+      "detail": "vite dev，/v1 与 /api 已代理到 8080；与 8080 托管 dist 二选一使用",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "isBackground": true,
+      "problemMatcher": {
+        "pattern": { "regexp": "^$" },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "VITE",
+          "endsPattern": "Local:.*http://localhost:5173"
+        }
+      },
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "3-前端" }
+    },
+    {
+      "label": "点师 · 停止后端进程",
+      "type": "shell",
+      "command": "Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | Where-Object { $_.CommandLine -like '*platform-bootstrap*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force; \"已停止 PID $($_.ProcessId)\" }",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "group": "2-后端" }
+    },
+    {
+      "label": "点师 · 健康检查",
+      "type": "shell",
+      "command": "(Invoke-RestMethod http://localhost:8080/actuator/health -TimeoutSec 5).status",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared" }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  // 点师系统 · 调试/运行配置
+  //
+  // 说明：本系统不依赖 Java 扩展（redhat.java 用的是自带的轻量 JRE，不是本项目的 JDK），
+  // 所有任务都在集成终端里用 PowerShell 执行，因此这里只做「启动后自动打开浏览器」。
+  // 后端 / 前端 / 中间件请通过菜单「终端 → 运行任务… → 点师 · 一键启动系统」启动。
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // 系统已在 8080 运行后，用这一项直接打开页面（不启动任何进程）
+      "name": "点师 · 打开系统页面（8080）",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:8080/",
+      "webRoot": "${workspaceFolder}/frontend/src",
+      "timeout": 15000
+    },
+    {
+      // 前端热更新调试：先在 8080 启动后端，再运行「点师 · 前端开发服务器」任务，然后按 F5
+      "name": "点师 · 前端调试（vite 5173）",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5173/parent/matching",
+      "webRoot": "${workspaceFolder}/frontend/src",
+      "timeout": 20000
+    }
+  ]
+}
