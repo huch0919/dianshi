@@ -136,8 +136,11 @@ export default function ParentHomePage() {
         </View>
       ))}
 
-      <Button size='mini' style={ghostButtonStyle} onClick={() => openPage('/pages/common/account')}>
+      <Button size='mini' style={{ ...ghostButtonStyle, marginRight: '20rpx' }} onClick={() => openPage('/pages/common/account')}>
         我的账号
+      </Button>
+      <Button size='mini' style={ghostButtonStyle} onClick={() => openPage('/pages/common/notifications')}>
+        消息中心
       </Button>
     </View>
   )

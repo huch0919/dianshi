@@ -6,8 +6,10 @@
 import { useState } from 'react'
 import { Button, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
-import { createOrder, type Order } from '../../api/client'
+import { createOrder, type Order, type SubscribeEventType } from '../../api/client'
 import { ApiError } from '../../core/http'
+import { SUBSCRIBE_EVENT_LABELS } from '../../core/templates'
+import { requestSubscribe } from '../../core/subscribe'
 import { WECHAT_PAY_ENABLED } from '../../core/config'
 import { buildPageUrl, openPage, readPageParams } from '../../core/page'
 import { newIdempotencyKey } from '../../core/uuid'
@@ -58,6 +60,9 @@ export default function OrderNewPage() {
   const [error, setError] = useState('')
   const [order, setOrder] = useState<Order | null>(null)
   const [idemKey, setIdemKey] = useState(() => newIdempotencyKey())
+  const [subscribing, setSubscribing] = useState(false)
+  const [subscribeNote, setSubscribeNote] = useState('')
+  const [subscribeKey, setSubscribeKey] = useState(() => newIdempotencyKey())
 
   if (!demandNo || !teacherNo) {
     return (
@@ -118,6 +123,26 @@ export default function OrderNewPage() {
       confirmText: '知道了',
       showCancel: false,
     }).catch(() => undefined)
+  }
+
+  /** 下单成功后引导订阅课次相关提醒：模板缺失/拒绝只提示，不影响订单与履约（FR-115） */
+  async function enableReminder(eventType: SubscribeEventType): Promise<void> {
+    if (!order?.orderNo) return
+    setSubscribeNote('')
+    setSubscribing(true)
+    try {
+      const outcome = await requestSubscribe(eventType, order.orderNo, subscribeKey)
+      if (outcome.granted) {
+        setSubscribeKey(newIdempotencyKey())
+        setSubscribeNote(`已开启${SUBSCRIBE_EVENT_LABELS[eventType]}。`)
+      } else if (outcome.message) {
+        setSubscribeNote(outcome.message)
+      } else {
+        setSubscribeNote('未开启提醒，不影响订单；可稍后在消息中心重试。')
+      }
+    } finally {
+      setSubscribing(false)
+    }
   }
 
   function startAnother(): void {
@@ -203,6 +228,27 @@ export default function OrderNewPage() {
               <Text>在线支付流程尚未上线，请先在既有网页端/客服完成支付。</Text>
             </View>
           )}
+
+          <View style={{ marginTop: '20rpx' }}>
+            <Button
+              type='primary'
+              size='mini'
+              disabled={subscribing}
+              style={{ marginRight: '20rpx' }}
+              onClick={() => void enableReminder('LESSON_REMINDER')}
+            >
+              开启开课提醒
+            </Button>
+            <Button
+              size='mini'
+              style={ghostButtonStyle}
+              disabled={subscribing}
+              onClick={() => void enableReminder('CONFIRM_LESSON_NUDGE')}
+            >
+              开启确认消课提醒
+            </Button>
+            {subscribeNote ? <Text style={mutedStyle}>{subscribeNote}</Text> : null}
+          </View>
 
           <View style={{ marginTop: '20rpx' }}>
             <Button

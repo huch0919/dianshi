@@ -5,9 +5,10 @@
 import { useState } from 'react'
 import { Button, Picker, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
-import { bookTrial, registerSubscription, type LessonMode, type Trial } from '../../api/client'
+import { bookTrial, type LessonMode, type SubscribeEventType, type Trial } from '../../api/client'
 import { ApiError } from '../../core/http'
-import { getTemplateId } from '../../core/templates'
+import { SUBSCRIBE_EVENT_LABELS } from '../../core/templates'
+import { requestSubscribe } from '../../core/subscribe'
 import { buildPageUrl, openPage, readPageParams } from '../../core/page'
 import { newIdempotencyKey } from '../../core/uuid'
 import EmptyState from '../../components/EmptyState'
@@ -144,34 +145,22 @@ export default function TrialBookingPage() {
     }
   }
 
-  /** 预约成功后引导订阅开课提醒：模板 ID 缺失时跳过并说明；用户拒绝不阻断任何功能 */
-  async function enableReminder(): Promise<void> {
+  /** 预约成功后引导订阅：统一走 core/subscribe，模板缺失/拒绝都只提示、不阻断任何功能（FR-115） */
+  async function enableReminder(eventType: SubscribeEventType): Promise<void> {
     const trialNo = trial?.trialNo
     if (!trialNo) return
     setSubscribeNote('')
-    const tmplId = getTemplateId('LESSON_REMINDER')
-    if (!tmplId) {
-      setSubscribeNote('开课提醒模板尚未配置，暂不可订阅；课次状态仍可在订单与消息中心查看。')
-      return
-    }
     setSubscribing(true)
     try {
-      const request = Taro.requestSubscribeMessage as unknown as (options: {
-        tmplIds: string[]
-      }) => Promise<Record<string, string>>
-      const result = await request({ tmplIds: [tmplId] })
-      if (result?.[tmplId] !== 'accept') {
-        setSubscribeNote('未开启开课提醒，可稍后在本页再次开启；不影响试课预约。')
-        return
-      }
-      await registerSubscription('LESSON_REMINDER', trialNo, subscribeKey)
-      setSubscribeKey(newIdempotencyKey())
-      setSubscribeNote('已开启开课提醒。')
-    } catch (err) {
-      if (!(err instanceof ApiError && err.retryable)) {
+      const outcome = await requestSubscribe(eventType, trialNo, subscribeKey)
+      if (outcome.granted) {
         setSubscribeKey(newIdempotencyKey())
+        setSubscribeNote(`已开启${SUBSCRIBE_EVENT_LABELS[eventType]}。`)
+      } else if (outcome.message) {
+        setSubscribeNote(outcome.message)
+      } else {
+        setSubscribeNote('未开启提醒，不影响试课预约；可稍后在消息中心重试。')
       }
-      setSubscribeNote(err instanceof Error ? err.message : '提醒设置未完成，可稍后重试。')
     } finally {
       setSubscribing(false)
     }
@@ -290,8 +279,22 @@ export default function TrialBookingPage() {
           </Text>
 
           <View style={{ marginTop: '24rpx' }}>
-            <Button type='primary' size='mini' disabled={subscribing} onClick={() => void enableReminder()}>
+            <Button
+              type='primary'
+              size='mini'
+              disabled={subscribing}
+              style={{ marginRight: '20rpx' }}
+              onClick={() => void enableReminder('LESSON_REMINDER')}
+            >
               {subscribing ? '设置中…' : '开启开课提醒'}
+            </Button>
+            <Button
+              size='mini'
+              style={ghostButtonStyle}
+              disabled={subscribing}
+              onClick={() => void enableReminder('CONFIRM_LESSON_NUDGE')}
+            >
+              开启确认消课提醒
             </Button>
           </View>
           {subscribeNote ? (

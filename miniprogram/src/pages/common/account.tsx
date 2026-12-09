@@ -209,6 +209,13 @@ export default function AccountPage() {
         </View>
       )}
 
+      <Button
+        size='mini'
+        style={{ ...ghostButtonStyle, marginRight: '20rpx' }}
+        onClick={() => Taro.navigateTo({ url: '/pages/common/notifications' }).catch(() => undefined)}
+      >
+        消息中心
+      </Button>
       <Button size='mini' style={ghostButtonStyle} onClick={() => Taro.navigateBack().catch(() => backHome())}>
         返回上一页
       </Button>

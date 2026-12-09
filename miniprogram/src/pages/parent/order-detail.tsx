@@ -7,6 +7,8 @@ import { Button, Text, Textarea, View } from '@tarojs/components'
 import { confirmLesson, getOrderDetail, requestOrderRefund, type Lesson, type OrderDetail, type Refund } from '../../api/client'
 import type { OrderRefundReason } from '../../api/client'
 import { ApiError } from '../../core/http'
+import { SUBSCRIBE_EVENT_LABELS } from '../../core/templates'
+import { requestSubscribe } from '../../core/subscribe'
 import { buildPageUrl, openPage, readPageParams, requireSession } from '../../core/page'
 import { newIdempotencyKey } from '../../core/uuid'
 import EmptyState from '../../components/EmptyState'
@@ -89,6 +91,9 @@ export default function OrderDetailPage() {
   const [refundError, setRefundError] = useState('')
   const [refundResult, setRefundResult] = useState<Refund | null>(null)
   const [refundKey, setRefundKey] = useState(() => newIdempotencyKey())
+  const [subscribing, setSubscribing] = useState(false)
+  const [subscribeNote, setSubscribeNote] = useState('')
+  const [subscribeKey, setSubscribeKey] = useState(() => newIdempotencyKey())
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -179,6 +184,25 @@ export default function OrderDetailPage() {
       setRefundError(err instanceof Error ? err.message : '退费申请失败，请稍后重试')
     } finally {
       setRefunding(false)
+    }
+  }
+
+  /** 退款受理后引导订阅退款进展：模板缺失/拒绝只提示，不影响退款流程（FR-115） */
+  async function enableRefundReminder(): Promise<void> {
+    setSubscribeNote('')
+    setSubscribing(true)
+    try {
+      const outcome = await requestSubscribe('REFUND_PROGRESS', orderNo, subscribeKey)
+      if (outcome.granted) {
+        setSubscribeKey(newIdempotencyKey())
+        setSubscribeNote(`已开启${SUBSCRIBE_EVENT_LABELS.REFUND_PROGRESS}。`)
+      } else if (outcome.message) {
+        setSubscribeNote(outcome.message)
+      } else {
+        setSubscribeNote('未开启退款进展提醒，不影响退款受理；可稍后在消息中心重试。')
+      }
+    } finally {
+      setSubscribing(false)
     }
   }
 
@@ -332,6 +356,10 @@ export default function OrderDetailPage() {
                 <Text>
                   预计到账：{refundResult.expectedArrivalDays ?? 3} 个工作日内原路退回（状态 {refundResult.status ?? '-'}）
                 </Text>
+                <Button type='primary' size='mini' disabled={subscribing} onClick={() => void enableRefundReminder()}>
+                  {subscribing ? '设置中…' : '开启退款进展提醒'}
+                </Button>
+                {subscribeNote ? <Text style={mutedStyle}>{subscribeNote}</Text> : null}
               </View>
             ) : null}
           </View>
