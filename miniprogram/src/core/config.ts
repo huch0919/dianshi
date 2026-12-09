@@ -19,3 +19,10 @@ export const API_BASE_URL: string = normalizeBase(process.env.TARO_APP_API_BASE 
 
 /** 单次请求超时（毫秒）：对齐 spec Edge Cases「超时给出可重试反馈」 */
 export const REQUEST_TIMEOUT_MS = 15000
+
+/**
+ * 微信支付入托管总开关（R1 合入闸门），默认关闭。
+ * 由构建期 `DIANSHI_WECHAT_PAY_ENABLED=true` 注入；关闭时下单页支付按钮必须置灰，
+ * 并如实提示可改用既有网页端/客服完成支付（MUST NOT 调用 wechat-pay-params）。
+ */
+export const WECHAT_PAY_ENABLED: boolean = process.env.TARO_APP_WECHAT_PAY_ENABLED === 'true'

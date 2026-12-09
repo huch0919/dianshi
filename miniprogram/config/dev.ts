@@ -8,7 +8,7 @@
  *
  * ⚠️ 本文件 MUST NOT 写入任何密钥：AppSecret 只在服务端（见 .env.example 安全说明）。
  */
-import { resolveApiBase } from './env'
+import { resolveApiBase, resolveWechatPayEnabled } from './env'
 
 const apiBase = resolveApiBase()
 
@@ -17,6 +17,8 @@ export default {
     NODE_ENV: '"development"',
     // 以字符串字面量注入业务代码；.env 中同名键会覆盖此默认值
     TARO_APP_API_BASE: JSON.stringify(apiBase),
+    // R1 合入闸门：支付入口默认关闭，仅在显式配置时打开
+    TARO_APP_WECHAT_PAY_ENABLED: JSON.stringify(resolveWechatPayEnabled() ? 'true' : 'false'),
   },
   defineConstants: {},
   mini: {},

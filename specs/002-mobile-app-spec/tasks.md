@@ -81,25 +81,25 @@
 
 ### 小程序：通用与分流
 
-- [ ] T024 [P] [US1] `miniprogram/src/pages/common/login.tsx` + `login.config.ts`：微信身份授权 + 手机号授权入口，未登录深链先登录后回原目标页（spec Edge Cases），含绑定失败/被拒的可重试反馈
-- [ ] T025 [P] [US1] `miniprogram/src/pages/common/role-entry.tsx` + `role-entry.config.ts`：按 JWT `role` 分流 GUARDIAN→`pages/parent/home` / TEACHER→`pages/teacher/home`；双身份微信按绑定唯一性分流，不做应用内角色切换（Out of Scope）
-- [ ] T026 [US1] `miniprogram/src/pages/common/account.tsx` + `account.config.ts`：「我的-账号」展示绑定状态（`GET /v1/account/wechat-binding`）+ 解绑（二次确认后 `DELETE /v1/account/wechat-binding`）+ 换绑入口；任何失败态给出出口，**MUST NOT 出现无出口死胡同**（SC-107）
+- [X] T024 [P] [US1] `miniprogram/src/pages/common/login.tsx` + `login.config.ts`：微信身份授权 + 手机号授权入口，未登录深链先登录后回原目标页（spec Edge Cases），含绑定失败/被拒的可重试反馈
+- [X] T025 [P] [US1] `miniprogram/src/pages/common/role-entry.tsx` + `role-entry.config.ts`：按 JWT `role` 分流 GUARDIAN→`pages/parent/home` / TEACHER→`pages/teacher/home`；双身份微信按绑定唯一性分流，不做应用内角色切换（Out of Scope）
+- [X] T026 [US1] `miniprogram/src/pages/common/account.tsx` + `account.config.ts`：「我的-账号」展示绑定状态（`GET /v1/account/wechat-binding`）+ 解绑（二次确认后 `DELETE /v1/account/wechat-binding`）+ 换绑入口；任何失败态给出出口，**MUST NOT 出现无出口死胡同**（SC-107）
 
 ### 小程序：家长核心页面
 
-- [ ] T027 [P] [US1] `miniprogram/src/api/client.ts`：`/v1` 类型化接口集合（手写 TS 类型，字段名与既有 Web 端逐字段对齐：家长侧 `frontend/src/shared/api/parentApi.ts`（含 `TripStatus`）、教师侧 `frontend/src/shared/api/teacherApi.ts`、契约生成物 `frontend/src/shared/api/generated/parent.ts` 与 `teacher.ts`；`ApiResult` 与 `Idempotency-Key` 语义参照 `frontend/src/shared/api/http.ts`），覆盖学生/建档/匹配/追问/放宽/试课/订单/课次/确认/退款/评价/收入/行程/求助；后续 T072 契约就绪后可替换为 `openapi-typescript` 生成产物
-- [ ] T028 [US1] `miniprogram/src/pages/parent/home.tsx`：名下孩子有效建档概览 + 六动作入口（建档/匹配/试课/订单/行程/评价）；**无档案时直接引导建档、不出现"缺少需求档案编号"式死胡同**（US1-AC1，继承本次 Web 修复）
-- [ ] T029 [P] [US1] `miniprogram/src/pages/parent/students.tsx`：「我的孩子」列表（数据源 = `GET /v1/demands` 的 `DemandSummary`，平台无独立学生档案端点，学生身份内联在需求档案里）+ 新建/改档入口（改档 = `PUT /v1/demands/{demandNo}` 产生新版本）
-- [ ] T030 [P] [US1] `miniprogram/src/pages/parent/demand-form.tsx`：建档表单，字段与契约 `DemandCreate` 完全一致（`studentNo` 为**学生昵称**、`gradeBand`、`weakSubjects`、`personalityTags`、`learningGoal`、`budgetMin/Max`、`timeSlots`、`mode`），**未成年人监护人授权前置由服务端判定**（PRIMARY/JUNIOR 派生 minor_flag，`guardianConsent.confirmed` 缺失/未确认 → 42200），成功后回显 `demandNo`/`version`/授权状态；学科与非学科**全科目**可选，选项与渲染方式对齐 `frontend/src/modules/parent/demand/DemandFormPage.vue`（`SUBJECT_OPTIONS`/`NON_SUBJECT_OPTIONS`），**MUST NOT** 在小程序侧新增任何科目拦截或黑名单判断（FR-120）
-- [ ] T031 [P] [US1] `miniprogram/src/pages/parent/matching.tsx`：无需求档案编号时自动列出名下有效建档供选择发起（对齐 Web 已实现行为，FR-106）；宽屏候选在窄屏重排，候选不足时给出放宽入口（衔接 T033）
-- [ ] T032 [US1] `miniprogram/src/pages/parent/rationale.tsx`：六项理由完整呈现 + 「为什么推荐他」追问，追问结果与首次展示一致（FR-107 继承基线 FR-007/FR-008/SC-007）；窄屏适配**不删减信息项**
-- [ ] T033 [P] [US1] `miniprogram/src/pages/parent/relax-match.tsx`：放宽建议展示 + 一键放宽重匹配 + 明确提示「不改写档案版本」（FR-108，继承基线 T110 语义）
-- [ ] T034 [P] [US1] `miniprogram/src/pages/parent/trial-booking.tsx`：试课预约（时段冲突与「同一师生仅一次优惠」由服务端判定，小程序侧 MUST NOT 自行放宽，FR-120）+ 成功后触发订阅引导（衔接 T056）
-- [ ] T035 [P] [US1] `miniprogram/src/pages/parent/order-new.tsx`：课时包购买（`POST /v1/orders` + `Idempotency-Key`，幂等键语义与 Web 完全相同）+ **支付入口按 `dianshi.wechat.pay.enabled` 开关渲染**（开关关闭时按钮置灰并如实提示回退路径，见本文件「R1 合入闸门」）
-- [ ] T036 [P] [US1] `miniprogram/src/pages/parent/order-detail.tsx`：订单/课次进度 + 托管余额 + 确认消课 + 按规则申请退款（FR-109；确认消课幂等重放安全）
-- [ ] T037 [P] [US1] `miniprogram/src/pages/parent/lesson-confirm.tsx`：家长确认消课入口（消课确认权在家长，触发既有 T+1 结算链路，US1-AC9）
-- [ ] T038 [P] [US1] `miniprogram/src/pages/parent/review.tsx`：评价提交（一单一评、重复被服务端拦截，FR-109/原则 V），展示评价权重与不可申诉例外（对齐 `frontend/src/modules/parent/review/ReviewPage.vue` 文案）
-- [ ] T039 [US1] `miniprogram/src/components/CandidateCard.tsx`、`ReasonPanel.tsx`、`TimeSlotPicker.tsx`、`EmptyState.tsx`、`ErrorState.tsx`（窄屏复用件；`EmptyState`/`ErrorState` 必须带下一步出口）
+- [X] T027 [P] [US1] `miniprogram/src/api/client.ts`：`/v1` 类型化接口集合（手写 TS 类型，字段名与既有 Web 端逐字段对齐：家长侧 `frontend/src/shared/api/parentApi.ts`（含 `TripStatus`）、教师侧 `frontend/src/shared/api/teacherApi.ts`、契约生成物 `frontend/src/shared/api/generated/parent.ts` 与 `teacher.ts`；`ApiResult` 与 `Idempotency-Key` 语义参照 `frontend/src/shared/api/http.ts`），覆盖学生/建档/匹配/追问/放宽/试课/订单/课次/确认/退款/评价/收入/行程/求助；后续 T072 契约就绪后可替换为 `openapi-typescript` 生成产物
+- [X] T028 [US1] `miniprogram/src/pages/parent/home.tsx`：名下孩子有效建档概览 + 六动作入口（建档/匹配/试课/订单/行程/评价）；**无档案时直接引导建档、不出现"缺少需求档案编号"式死胡同**（US1-AC1，继承本次 Web 修复）
+- [X] T029 [P] [US1] `miniprogram/src/pages/parent/students.tsx`：「我的孩子」列表（数据源 = `GET /v1/demands` 的 `DemandSummary`，平台无独立学生档案端点，学生身份内联在需求档案里）+ 新建/改档入口（改档 = `PUT /v1/demands/{demandNo}` 产生新版本）
+- [X] T030 [P] [US1] `miniprogram/src/pages/parent/demand-form.tsx`：建档表单，字段与契约 `DemandCreate` 完全一致（`studentNo` 为**学生昵称**、`gradeBand`、`weakSubjects`、`personalityTags`、`learningGoal`、`budgetMin/Max`、`timeSlots`、`mode`），**未成年人监护人授权前置由服务端判定**（PRIMARY/JUNIOR 派生 minor_flag，`guardianConsent.confirmed` 缺失/未确认 → 42200），成功后回显 `demandNo`/`version`/授权状态；学科与非学科**全科目**可选，选项与渲染方式对齐 `frontend/src/modules/parent/demand/DemandFormPage.vue`（`SUBJECT_OPTIONS`/`NON_SUBJECT_OPTIONS`），**MUST NOT** 在小程序侧新增任何科目拦截或黑名单判断（FR-120）
+- [X] T031 [P] [US1] `miniprogram/src/pages/parent/matching.tsx`：无需求档案编号时自动列出名下有效建档供选择发起（对齐 Web 已实现行为，FR-106）；宽屏候选在窄屏重排，候选不足时给出放宽入口（衔接 T033）
+- [X] T032 [US1] `miniprogram/src/pages/parent/rationale.tsx`：六项理由完整呈现 + 「为什么推荐他」追问，追问结果与首次展示一致（FR-107 继承基线 FR-007/FR-008/SC-007）；窄屏适配**不删减信息项**
+- [X] T033 [P] [US1] `miniprogram/src/pages/parent/relax-match.tsx`：放宽建议展示 + 一键放宽重匹配 + 明确提示「不改写档案版本」（FR-108，继承基线 T110 语义）
+- [X] T034 [P] [US1] `miniprogram/src/pages/parent/trial-booking.tsx`：试课预约（时段冲突与「同一师生仅一次优惠」由服务端判定，小程序侧 MUST NOT 自行放宽，FR-120）+ 成功后触发订阅引导（衔接 T056）
+- [X] T035 [P] [US1] `miniprogram/src/pages/parent/order-new.tsx`：课时包购买（`POST /v1/orders` + `Idempotency-Key`，幂等键语义与 Web 完全相同）+ **支付入口按 `dianshi.wechat.pay.enabled` 开关渲染**（开关关闭时按钮置灰并如实提示回退路径，见本文件「R1 合入闸门」）
+- [X] T036 [P] [US1] `miniprogram/src/pages/parent/order-detail.tsx`：订单/课次进度 + 托管余额 + 确认消课 + 按规则申请退款（FR-109；确认消课幂等重放安全）
+- [X] T037 [P] [US1] `miniprogram/src/pages/parent/lesson-confirm.tsx`：家长确认消课入口（消课确认权在家长，触发既有 T+1 结算链路，US1-AC9）
+- [X] T038 [P] [US1] `miniprogram/src/pages/parent/review.tsx`：评价提交（一单一评、重复被服务端拦截，FR-109/原则 V），展示评价权重与不可申诉例外（对齐 `frontend/src/modules/parent/review/ReviewPage.vue` 文案）
+- [X] T039 [US1] `miniprogram/src/components/CandidateCard.tsx`、`ReasonPanel.tsx`、`TimeSlotPicker.tsx`、`EmptyState.tsx`、`ErrorState.tsx`（窄屏复用件；`EmptyState`/`ErrorState` 必须带下一步出口）
 
 ### 微信支付入账（R1 闸门 · US1-AC8，**验证通过前不得合入**）
 
@@ -189,7 +189,7 @@
 - [ ] T075 渠道一致性回归：扩展 `backend/platform-api/src/test/java/com/dianshi/api/contract/` 断言同一账号 Web/移动端可见与可操作范围完全一致（FR-104/SC-102），并确认 `backend/platform-common/src/test/java/com/dianshi/arch/ModuleBoundaryTest.java` 对 `identity.wechat`、`ops.notify`、新增 `safety.trip` 依赖方向无违规
 - [x] T076 [P] 老版本兼容策略文档：新增 `docs/mobile-compat.md`（灰度期缺失字段按默认值处理不崩溃、接口只加不改不删语义、小程序最低基础库版本），对应 spec Edge Cases 末条（✅ 已交付：接口演进四原则、缺失/未知字段默认值表、基础库 ≥3.5.5 与旧版降级、提测清单）
 - [ ] T077 [P] 性能与稳定性：主包 ≤2MB 分包校验、移动端首屏关键接口串行调用合并/缓存（目标 ≤1s）、崩溃/白屏率埋点上报与 ≤0.5% 会话告警（SC-107）
-- [ ] T078 [P] 安全加固清单：确认 AppSecret/模板 ID 不入仓不入业务库（仅环境变量/配置中心）、`wechat_binding.phone_ref` 指向 `ds_pii.pii_person.person_ref` 且域库无手机号明文、绑定与换绑审计可查、`/internal/escrow/deposit-callback` 未被移动端路径绕过
+- [x] T078 [P] 安全加固清单：确认 AppSecret/模板 ID 不入仓不入业务库（仅环境变量/配置中心）、`wechat_binding.phone_ref` 指向 `ds_pii.pii_person.person_ref` 且域库无手机号明文、绑定与换绑审计可查、`/internal/escrow/deposit-callback` 未被移动端路径绕过（✅ 核查通过：`app-secret`/模板 ID 全为 `${ENV:}` 空默认；V23 仅存 `phone_ref`+加盐 `phone_hash`；`WechatBindingGuard` 写 `WECHAT_BIND`/`WECHAT_UNBIND` 审计；小程序源码无 `/internal` 引用，回调仍由 `X-Escrow-Signature` 验签承担）
 - [x] T079 文档回写：`docs/design.md` 增补移动端接入章节（认证链路、行程补齐、消息触达）与端点清单、`specs/001-baseline-platform-spec/risks.md` 更新 R1/R2 状态（✅ `design.md` §8.2 + §9 保留期更新；`risks.md` 追加「五、002 移动端风险状态」R1 未通过/R2 待锁定 + M1~M7）
 - [ ] T080 运行 quickstart.md 全量校验（含后端 `clean package` 与契约测试集合）并记录结果
 

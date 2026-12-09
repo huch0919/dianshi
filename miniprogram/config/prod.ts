@@ -4,7 +4,7 @@
  * DIANSHI_API_BASE 未显式设置时回落本地地址（仅自检用，正式发布 MUST 显式设置）。
  * 同 dev：`.env` 里写 `TARO_APP_API_BASE` 优先级更高（Taro CLI 自动注入）。
  */
-import { resolveApiBase } from './env'
+import { resolveApiBase, resolveWechatPayEnabled } from './env'
 
 const apiBase = resolveApiBase()
 
@@ -12,6 +12,8 @@ export default {
   env: {
     NODE_ENV: '"production"',
     TARO_APP_API_BASE: JSON.stringify(apiBase),
+    // R1 合入闸门：支付入口默认关闭，仅在显式配置时打开
+    TARO_APP_WECHAT_PAY_ENABLED: JSON.stringify(resolveWechatPayEnabled() ? 'true' : 'false'),
   },
   defineConstants: {},
   mini: {},

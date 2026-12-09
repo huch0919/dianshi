@@ -8,7 +8,7 @@
  * 注意：金额一律为整数「分」；写操作 MUST 携带 Idempotency-Key（core/http.ts 自动注入，
  * 页面重试请复用同一个键，因此各写函数都留了可选的 idemKey 形参）。
  */
-import { apiDelete, apiGet, apiPost, type RequestOptions } from '../core/http'
+import { apiDelete, apiGet, apiPost, apiPut, type RequestOptions } from '../core/http'
 
 /* ------------------------------------------------------------------ */
 /* 组件类型（mobile-api.yaml → components/schemas）                    */
@@ -242,4 +242,366 @@ export function getWechatPayParams(orderNo: string, idemKey?: string): Promise<W
   return apiPost<WechatPayParams>(`/v1/orders/${encodeURIComponent(orderNo)}/wechat-pay-params`, undefined, {
     idempotencyKey: idemKey,
   })
+}
+
+/* ------------------------------------------------------------------ */
+/* 家长端基线业务（T027：字段逐字对齐 001 契约与 Web 端 parentApi.ts）   */
+/* 路径全部来自 frontend/src/shared/api/parentApi.ts，移动端不新增端点。 */
+/* ------------------------------------------------------------------ */
+
+/** 学段（契约 DemandCreate.gradeBand） */
+export type GradeBand = 'PRIMARY' | 'JUNIOR' | 'SENIOR' | 'ADULT'
+
+/** 需求档案授课模式（契约 DemandCreate.mode） */
+export type DemandMode = 'ONLINE' | 'OFFLINE' | 'EITHER'
+
+/** 试课/正式课授课模式（契约 LessonMode，仅线上或线下） */
+export type LessonMode = 'ONLINE' | 'OFFLINE'
+
+/** 监护人授权渠道（契约 DemandCreate.guardianConsent.channel） */
+export type GuardianConsentChannel = 'APP' | 'WEB' | 'OFFLINE'
+
+/** 可上课时段（契约 timeSlots 内联结构） */
+export interface TimeSlot {
+  dayOfWeek?: number
+  startTime?: string
+  endTime?: string
+}
+
+/**
+ * 监护人单独授权（契约 DemandCreate.guardianConsent）。
+ * minorFlag=true 时必填且 confirmed 必须为 true，否则服务端返回 42200。
+ */
+export interface GuardianConsent {
+  confirmed: boolean
+  policyVersion: string
+  channel?: GuardianConsentChannel
+}
+
+/** POST /v1/demands、PUT /v1/demands/{demandNo} 的请求体（契约 DemandCreate） */
+export interface DemandCreate {
+  /** 学生昵称（不采集真实姓名） */
+  studentNo: string
+  gradeBand: GradeBand
+  guardianConsent?: GuardianConsent
+  weakSubjects: string[]
+  personalityTags: string[]
+  learningGoal: string
+  /** 单课时预算下限（分） */
+  budgetMin: number
+  /** 单课时预算上限（分） */
+  budgetMax: number
+  timeSlots: TimeSlot[]
+  mode: DemandMode
+  /** 线下地点提示（真实地址不落业务库） */
+  locationHint?: string
+}
+
+/** 未成年人授权状态（契约 Demand.consentStatus） */
+export type ConsentStatus = 'GRANTED' | 'REVOKED' | 'EXPIRED' | 'NOT_REQUIRED'
+
+/** 需求档案（契约 Demand = DemandCreate + 服务端只读字段） */
+export interface Demand extends DemandCreate {
+  demandNo?: string
+  version?: number
+  createdAt?: string
+  readonly minorFlag?: boolean
+  readonly consentStatus?: ConsentStatus
+  readonly consentRef?: string
+  readonly maskedFields?: string[]
+}
+
+/** GET /v1/demands 列表项（与 Web 端 DemandSummary 对齐，只读扩展） */
+export interface DemandSummary {
+  demandNo: string
+  studentNo: string
+  gradeBand: string
+  weakSubjects: string[]
+  mode: string
+  version: number
+  minorFlag: boolean
+}
+
+/** 匹配特征码（契约 MatchReason.featureCode，固定六项） */
+export type MatchFeatureCode = 'SUBJECT' | 'TIME' | 'LOCATION' | 'STYLE' | 'SIMILAR_EFFECT' | 'CREDIT'
+
+/** 单项匹配理由（契约 MatchReason） */
+export interface MatchReason {
+  featureCode: MatchFeatureCode
+  featureLabel: string
+  weightBps: number
+  /** 对总分的贡献（0–10000 标尺） */
+  contribution: number
+  evidence: string
+  coldStart?: boolean
+}
+
+/** 候选教师（契约 Candidate） */
+export interface Candidate {
+  teacherNo: string
+  displayName: string
+  gradeBand?: string
+  styleTags?: string[]
+  /** 明码单价（分/课时） */
+  unitPrice: number
+  availableSlots?: TimeSlot[]
+  distanceMeters?: number | null
+  onlineEnabled?: boolean
+  creditScore?: number
+  totalScore: number
+  reasons: MatchReason[]
+}
+
+/** POST /v1/matches 的响应（契约 MatchResponse） */
+export interface MatchResponse {
+  matchNo: string
+  weightVersion: string
+  candidates: Candidate[]
+}
+
+/** 可放宽条件码（契约 RelaxableCondition.code） */
+export type RelaxableCode = 'DISTANCE' | 'TIME' | 'STYLE' | 'BUDGET' | 'ONLINE'
+
+/** 候选不足时的放宽建议（契约 RelaxableCondition） */
+export interface RelaxableCondition {
+  code: RelaxableCode
+  currentValue: string
+  suggestedValue: string
+  /** 按建议放宽后预计可新增的候选人数 */
+  estimatedNewCandidates: number
+}
+
+/**
+ * 一键放宽的扩展请求参数（与 Web 端 parentApi.ts 同名字段一致）。
+ * 仅作用于本次匹配检索，不改写需求档案版本。
+ */
+export interface RelaxOverrides {
+  radiusMeters?: number
+  timeSlots?: TimeSlot[]
+  styleTags?: string[]
+  budgetMax?: number
+  onlineOnly?: boolean
+}
+
+/** POST /v1/matches 请求体（契约字段 + 可选 relaxOverrides 扩展） */
+export interface MatchRequestBody {
+  demandNo: string
+  /** 3–5，默认 5 */
+  limit?: number
+  relaxOverrides?: RelaxOverrides
+}
+
+/** POST /v1/matches/{matchNo}/teachers/{teacherNo}/explain 的响应（契约 Explanation） */
+export interface Explanation {
+  teacherNo: string
+  totalScore: number
+  coldStart?: boolean
+  reasons: MatchReason[]
+}
+
+/** POST /v1/trials 请求体（契约 bookTrial 内联 schema） */
+export interface TrialBooking {
+  demandNo: string
+  teacherNo: string
+  matchNo?: string
+  /** ISO 8601 日期时间 */
+  startAt: string
+  /** ISO 8601 日期时间 */
+  endAt: string
+  mode: LessonMode
+}
+
+/** 试课状态（契约 Trial.status） */
+export type TrialStatus =
+  | 'BOOKED'
+  | 'STARTED'
+  | 'COMPLETED'
+  | 'CANCELED'
+  | 'NO_SHOW_TEACHER'
+  | 'NO_SHOW_GUARDIAN'
+  | 'REFUNDED'
+
+/** 试课（契约 Trial） */
+export interface Trial {
+  trialNo?: string
+  status?: TrialStatus
+  price?: number
+  startAt?: string
+  endAt?: string
+}
+
+/** 四维评分（契约 FourDimensionScores，1–5 分） */
+export interface FourDimensionScores {
+  /** 讲得清楚 */
+  clarity: number
+  /** 有耐心 */
+  patience: number
+  /** 效果可感知 */
+  effectiveness: number
+  /** 守时与沟通 */
+  punctuality: number
+}
+
+/** 评价角色（契约 ReviewCreate.reviewerRole） */
+export type ReviewerRole = 'GUARDIAN' | 'STUDENT' | 'TEACHER'
+
+/** POST /v1/trials/{trialNo}/reviews 请求体（契约 ReviewCreate） */
+export interface ReviewCreate {
+  reviewerRole: ReviewerRole
+  scores: FourDimensionScores
+  content?: string
+  /** 学生未满 12 岁时由家长代评需置 true */
+  proxyByGuardian?: boolean
+}
+
+/** 评价（契约 Review） */
+export interface Review {
+  reviewNo?: string
+  reviewerRole?: string
+  weightBps?: number
+  proxyFlag?: boolean
+  createdAt?: string
+}
+
+/** 订单状态（契约 Order.status） */
+export type OrderStatus =
+  | 'CREATED'
+  | 'PAID'
+  | 'IN_ESCROW'
+  | 'PARTIALLY_CONSUMED'
+  | 'COMPLETED'
+  | 'REFUNDING'
+  | 'REFUNDED'
+  | 'CLOSED'
+
+/** 订单（契约 Order） */
+export interface Order {
+  orderNo?: string
+  status?: OrderStatus
+  packageLessons?: number
+  unitPrice?: number
+  totalAmount?: number
+  platformFeeBps?: number
+  escrowTxnNo?: string | null
+}
+
+/** 课次状态（契约 Lesson.status） */
+export type LessonStatus =
+  | 'SCHEDULED'
+  | 'STARTED'
+  | 'FINISHED'
+  | 'PENDING_CONFIRM'
+  | 'CONFIRMED'
+  | 'PENDING_ARBITRATION'
+  | 'SETTLED'
+  | 'CANCELED'
+
+/** 课次（契约 Lesson） */
+export interface Lesson {
+  lessonNo?: string
+  seqNo?: number
+  status?: LessonStatus
+  scheduledStart?: string
+  confirmDeadline?: string
+  readonly noShowParty?: 'NONE' | 'GUARDIAN' | 'TEACHER' | 'PLATFORM' | null
+  readonly noShowAt?: string | null
+  readonly refundRatioBps?: 0 | 5000 | 10000 | null
+}
+
+/** 订单详情（契约 OrderDetail = Order + 进度与课次列表） */
+export interface OrderDetail extends Order {
+  consumedLessons?: number
+  remainingLessons?: number
+  pendingArbitrationLessons?: number
+  lessons?: Lesson[]
+}
+
+/** POST /v1/orders 请求体（契约 createOrder 内联 schema） */
+export interface OrderCreate {
+  demandNo: string
+  teacherNo: string
+  packageLessons: number
+  /** 期望单价（分），用于校验明码价格未被篡改 */
+  expectedUnitPrice?: number
+}
+
+/** 订单退款原因（契约 requestRefund 内联 reasonCode） */
+export type OrderRefundReason = 'SWITCH_TEACHER' | 'SCHEDULE_CONFLICT' | 'EFFECT' | 'OTHER'
+
+/** POST /v1/orders/{orderNo}/refunds 请求体（契约 requestRefund 内联 schema） */
+export interface OrderRefundCreate {
+  reasonCode: OrderRefundReason
+  note?: string
+}
+
+/** 退款（契约 Refund） */
+export interface Refund {
+  refundNo?: string
+  amount?: number
+  status?: 'CREATED' | 'PROCESSING' | 'DONE' | 'FAILED'
+  /** 承诺到账工作日数（默认 3） */
+  expectedArrivalDays?: number
+}
+
+/** POST /v1/demands：为孩子创建需求档案（201 返回 Demand，含版本与授权状态） */
+export function createDemand(body: DemandCreate, idemKey?: string): Promise<Demand> {
+  return apiPost<Demand>('/v1/demands', body, { idempotencyKey: idemKey })
+}
+
+/** GET /v1/demands：列出当前家长名下有效需求档案 */
+export function listDemands(opts?: RequestOptions): Promise<DemandSummary[]> {
+  return apiGet<DemandSummary[]>('/v1/demands', opts)
+}
+
+/** PUT /v1/demands/{demandNo}：修改档案（生成新版本 version+1，旧版本保留） */
+export function updateDemand(demandNo: string, body: DemandCreate, idemKey?: string): Promise<Demand> {
+  return apiPut<Demand>(`/v1/demands/${encodeURIComponent(demandNo)}`, body, { idempotencyKey: idemKey })
+}
+
+/** POST /v1/matches：发起匹配；候选不足时 409，details 含 insufficientReason/relaxable */
+export function createMatch(body: MatchRequestBody, idemKey?: string): Promise<MatchResponse> {
+  return apiPost<MatchResponse>('/v1/matches', body, { idempotencyKey: idemKey })
+}
+
+/** POST /v1/matches/{matchNo}/teachers/{teacherNo}/explain：「为什么推荐他」追问 */
+export function explainRecommendation(matchNo: string, teacherNo: string): Promise<Explanation> {
+  return apiPost<Explanation>(
+    `/v1/matches/${encodeURIComponent(matchNo)}/teachers/${encodeURIComponent(teacherNo)}/explain`,
+    undefined,
+    { omitIdempotencyKey: true }
+  )
+}
+
+/** POST /v1/trials：预约低价试课（同一师生仅享一次；409 时段冲突或优惠已使用） */
+export function bookTrial(body: TrialBooking, idemKey?: string): Promise<Trial> {
+  return apiPost<Trial>('/v1/trials', body, { idempotencyKey: idemKey })
+}
+
+/** POST /v1/trials/{trialNo}/reviews：试课评价（同角色二次提交 409） */
+export function reviewTrial(trialNo: string, body: ReviewCreate, idemKey?: string): Promise<Review> {
+  return apiPost<Review>(`/v1/trials/${encodeURIComponent(trialNo)}/reviews`, body, { idempotencyKey: idemKey })
+}
+
+/** POST /v1/orders：购买课时包（资金进入第三方托管；409 价格已变化） */
+export function createOrder(body: OrderCreate, idemKey?: string): Promise<Order> {
+  return apiPost<Order>('/v1/orders', body, { idempotencyKey: idemKey })
+}
+
+/** GET /v1/orders/{orderNo}：订单详情（含课次进度与课次列表） */
+export function getOrderDetail(orderNo: string, opts?: RequestOptions): Promise<OrderDetail> {
+  return apiGet<OrderDetail>(`/v1/orders/${encodeURIComponent(orderNo)}`, opts)
+}
+
+/** POST /v1/orders/{orderNo}/lessons/{lessonNo}/confirm：确认消课（T+1 结算唯一触发来源） */
+export function confirmLesson(orderNo: string, lessonNo: string, idemKey?: string): Promise<Lesson> {
+  return apiPost<Lesson>(
+    `/v1/orders/${encodeURIComponent(orderNo)}/lessons/${encodeURIComponent(lessonNo)}/confirm`,
+    undefined,
+    { idempotencyKey: idemKey }
+  )
+}
+
+/** POST /v1/orders/{orderNo}/refunds：申请退费（仅未消课部分，3 个工作日内原路退回） */
+export function requestOrderRefund(orderNo: string, body: OrderRefundCreate, idemKey?: string): Promise<Refund> {
+  return apiPost<Refund>(`/v1/orders/${encodeURIComponent(orderNo)}/refunds`, body, { idempotencyKey: idemKey })
 }

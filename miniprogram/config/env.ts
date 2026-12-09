@@ -65,3 +65,13 @@ export function resolveWechatAppId(): string | undefined {
   loadDotEnv()
   return process.env.DIANSHI_WECHAT_APPID || process.env.TARO_APP_ID || undefined
 }
+
+/**
+ * 微信支付入托管总开关（R1 合入闸门），默认 false。
+ * 只有显式设置 `DIANSHI_WECHAT_PAY_ENABLED=true` 才会打开下单页的支付入口；
+ * 打开也不意味着已实现支付流程（本工程 MUST NOT 调用 wechat-pay-params）。
+ */
+export function resolveWechatPayEnabled(): boolean {
+  loadDotEnv()
+  return process.env.DIANSHI_WECHAT_PAY_ENABLED === 'true'
+}
