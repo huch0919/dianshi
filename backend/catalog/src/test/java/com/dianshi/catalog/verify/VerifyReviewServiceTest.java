@@ -13,6 +13,7 @@ import com.dianshi.catalog.search.TeacherIndexPort;
 import com.dianshi.common.error.BusinessException;
 import com.dianshi.common.error.ErrorCode;
 import com.dianshi.common.error.IllegalStateTransitionException;
+import com.dianshi.common.mq.OutboxPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -42,13 +43,15 @@ class VerifyReviewServiceTest {
 
     private TeacherRepository teacherRepository;
     private TeacherIndexPort teacherIndexPort;
+    private OutboxPublisher outboxPublisher;
     private VerifyReviewService service;
 
     @BeforeEach
     void setUp() {
         teacherRepository = mock(TeacherRepository.class);
         teacherIndexPort = mock(TeacherIndexPort.class);
-        service = new VerifyReviewService(teacherRepository, teacherIndexPort);
+        outboxPublisher = mock(OutboxPublisher.class);
+        service = new VerifyReviewService(teacherRepository, teacherIndexPort, outboxPublisher);
     }
 
     @Test
@@ -74,6 +77,15 @@ class VerifyReviewServiceTest {
         assertThat(outcome.after()).isEqualTo("APPROVED");
         assertThat(outcome.data().applicationNo()).isEqualTo(APPLICATION_NO);
         assertThat(outcome.data().status()).isEqualTo("APPROVED");
+
+        ArgumentCaptor<Object> payloadCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(outboxPublisher).publish(eq("VERIFY_RESULT"), eq(APPLICATION_NO), payloadCaptor.capture());
+        Map<String, Object> published = (Map<String, Object>) payloadCaptor.getValue();
+        assertThat(published.get("eventType")).isEqualTo("VERIFY_RESULT");
+        assertThat(published.get("teacherAccountId")).isEqualTo(ACCOUNT_ID);
+        assertThat(published.get("applicationNo")).isEqualTo(APPLICATION_NO);
+        assertThat(published.get("result")).isEqualTo("APPROVED");
+        assertThat(published).as("审核通过不携带驳回原因").doesNotContainKey("reason");
     }
 
     @Test
@@ -99,6 +111,12 @@ class VerifyReviewServiceTest {
         assertThat(outcome.reason()).contains("资质材料不清晰").contains("教龄证明缺失");
         assertThat(outcome.data().rejectReasons()).isNotEmpty();
         assertThat(outcome.data().rejectReasons()).containsExactly("资质材料不清晰", "教龄证明缺失");
+
+        ArgumentCaptor<Object> payloadCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(outboxPublisher).publish(eq("VERIFY_RESULT"), eq(APPLICATION_NO), payloadCaptor.capture());
+        Map<String, Object> published = (Map<String, Object>) payloadCaptor.getValue();
+        assertThat(published.get("result")).isEqualTo("REJECTED");
+        assertThat(published.get("reason")).isEqualTo("资质材料不清晰；教龄证明缺失");
     }
 
     @Test

@@ -331,6 +331,11 @@ sequenceDiagram
 - 一次授权一次下发：票据 `PENDING → SENT/FAILED`，7 天过期置 `EXPIRED`；
 - Redis `notify:{eventType}:{accountNo}:{bizRef}` SETNX 前置去重，库层 `uk_dedupe` 兜底；
 - 下发失败只记 `FAILED` 与日志，不回滚业务；未订阅/未绑定微信静默跳过（消息是增强通道）。
+- 事件链路（T058）：`VERIFY_RESULT`（catalog 审核结果）、`LESSON_REMINDER`/`CONFIRM_LESSON_NUDGE`
+  （booking `LessonNotifyJob` 扫描）经 Outbox 发布；`REFUND_COMPLETED`/`REFUND_FAILED` 复用 settlement
+  既有事件并翻译为 `REFUND_PROGRESS`。bootstrap 以独立 consumer group `dianshi-notify-consumer`
+  订阅 `notify`/`settlement`/`lesson-confirmed`，由 `NotifyEventConsumer` 解析接收人后调用
+  `SubscribeMessageService.deliver`；接收人解析经 `NotifyAudiencePort` 适配，ops 不依赖业务模块。
 
 ---
 
@@ -347,6 +352,7 @@ sequenceDiagram
 | `DailyReconcileJob` | 每日 02:00 UTC | 日对账，差异写入批次并阻断当日结算 |
 | `CreditReplayJob` | 每月 1 日 00:05 UTC | 积分快照生成 |
 | `RetentionJob` | 每日 03:30 UTC | 安全事件与行程位置点 90 天坐标清理（元数据保留） |
+| `LessonNotifyJob` | 60s（可配） | 开课提醒与确认消课催办扫描，仅发布 Outbox 事件（T058） |
 
 ---
 

@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import com.dianshi.booking.event.MqEventHandler;
+import com.dianshi.bootstrap.notify.NotifyEventConsumer;
 import com.dianshi.common.mq.MessageSender;
 import com.dianshi.common.mq.RocketMqMessageSender;
 import com.dianshi.settlement.settle.SettleConsumer;
@@ -115,6 +116,48 @@ public class MqConfig {
                     }
                 } catch (Exception ex) {
                     log.error("settlement 消费失败，等待 MQ 重投", ex);
+                    return ConsumeConcurrentlyStatus.RECONSUME_LATER;
+                }
+            }
+            return ConsumeConcurrentlyStatus.CONSUME_SUCCESS;
+        });
+        consumer.start();
+        return consumer;
+    }
+
+    /**
+     * 订阅消息消费端（T058）：独立 consumer group，订阅 notify、settlement 与 lesson-confirmed
+     * 三个主题，交给 {@link NotifyEventConsumer} 翻译为订阅消息下发。
+     * <ul>
+     *   <li>notify：审核结果 VERIFY_RESULT、确认催办 CONFIRM_LESSON_NUDGE（OutboxTopics 默认路由）；</li>
+     *   <li>settlement：退款进展 REFUND_COMPLETED / REFUND_FAILED；</li>
+     *   <li>lesson-confirmed：开课提醒 LESSON_REMINDER（LESSON_* 前缀路由到该主题，与结算消费端同主题不同 group）；</li>
+     *   <li>未识别事件类型直接确认跳过；处理异常记日志并返回 RECONSUME_LATER 由 MQ 重投兜底，
+     *       订阅消息本身失败已在 ops 服务内吞掉（FR-115），不会反复重投。</li>
+     * </ul>
+     */
+    @Bean(destroyMethod = "shutdown")
+    @ConditionalOnProperty(name = "dianshi.mq.enabled", havingValue = "true")
+    public DefaultMQPushConsumer notifyMessageConsumer(
+            ObjectMapper objectMapper,
+            NotifyEventConsumer notifyEventConsumer,
+            @Value("${dianshi.mq.nameserver:localhost:9876}") String nameserver) throws Exception {
+        DefaultMQPushConsumer consumer = new DefaultMQPushConsumer("dianshi-notify-consumer");
+        consumer.setNamesrvAddr(nameserver);
+        consumer.subscribe("notify", "*");
+        consumer.subscribe("settlement", "*");
+        consumer.subscribe("lesson-confirmed", "*");
+        consumer.registerMessageListener((MessageListenerConcurrently) (messages, context) -> {
+            for (MessageExt message : messages) {
+                try {
+                    JsonNode payload =
+                            objectMapper.readTree(new String(message.getBody(), StandardCharsets.UTF_8));
+                    String eventType = payload.path("eventType").asText(null);
+                    if (!notifyEventConsumer.dispatch(eventType, payload)) {
+                        log.debug("订阅消息消费端跳过未识别事件 eventType={}", eventType);
+                    }
+                } catch (Exception ex) {
+                    log.error("订阅消息事件消费失败，等待 MQ 重投", ex);
                     return ConsumeConcurrentlyStatus.RECONSUME_LATER;
                 }
             }

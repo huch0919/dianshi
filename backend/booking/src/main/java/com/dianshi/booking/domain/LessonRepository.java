@@ -190,6 +190,27 @@ public class LessonRepository {
                 """, ROW_MAPPER, status.name(), Timestamp.from(before));
     }
 
+    /**
+     * 开课提醒扫描（T058）：指定状态且 scheduled_start 落在 [from, to) 的课次，按开始时间升序。
+     * 无 (status, scheduled_start) 联合索引，单次扫描上限 200 条（提醒窗口仅 1 小时，量级可控）。
+     */
+    public List<Lesson> listByStatusStartBetween(LessonStates status, Instant from, Instant to) {
+        return jdbcTemplate.query(SELECT_SQL + """
+                WHERE status = ? AND scheduled_start >= ? AND scheduled_start < ?
+                ORDER BY scheduled_start
+                LIMIT 200
+                """, ROW_MAPPER, status.name(), Timestamp.from(from), Timestamp.from(to));
+    }
+
+    /** 确认消课催办扫描（T058）：指定状态且 confirm_deadline 落在 [from, to) 的课次（走 idx_status_deadline）。 */
+    public List<Lesson> listByStatusDeadlineBetween(LessonStates status, Instant from, Instant to) {
+        return jdbcTemplate.query(SELECT_SQL + """
+                WHERE status = ? AND confirm_deadline >= ? AND confirm_deadline < ?
+                ORDER BY confirm_deadline
+                LIMIT 200
+                """, ROW_MAPPER, status.name(), Timestamp.from(from), Timestamp.from(to));
+    }
+
     /** 订单内指定状态集合的课次数（消课统计：CONFIRMED/SETTLED 计已消，PENDING_ARBITRATION 计待仲裁）。 */
     public long countByOrderStatus(String orderNo, Collection<LessonStates> statuses) {
         if (statuses.isEmpty()) {
