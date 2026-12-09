@@ -287,6 +287,51 @@ sequenceDiagram
   目录不存在时跳过托管，不影响纯 API 启动。
 - 关闭 Spring Boot 默认静态映射（`spring.web.resources.add-mappings=false`）避免路由竞争。
 
+### 8.2 微信小程序（002 移动端）
+
+- 技术栈：Taro 4 + React 18 + TypeScript，构建目标 weapp，源码 `miniprogram/`（与 `frontend/` 平级）。
+- 分包：主包仅通用页（登录/角色分流/账号/消息），`pages/parent`、`pages/teacher` 按角色懒加载。
+- 请求层：`src/core/http.ts` 对齐 Web 的 `{code,message,traceId,data}` 信封，写操作自动注入
+  `Idempotency-Key`，401 走一次静默重登后重放（幂等键复用，不重复提交）。
+- 会话：JWT 与角色本地持久化，冷启动直接恢复；无会话回登录引导页，不白屏（FR-103）。
+- 兼容策略见 [mobile-compat.md](./mobile-compat.md)。
+
+认证与绑定链路（FR-101/FR-102/FR-121）：
+
+1. `wx.login()` → `POST /v1/auth/wechat/login`：命中 `wechat_binding` ACTIVE 直接签发既有 JWT；
+2. 未命中 → 手机号授权码 → `POST /v1/auth/wechat/bind`：
+   手机号命中家长账号则绑定、命中教师账号 409 引导入驻、无账号则自动开通 GUARDIAN；
+3. 手机号明文仅入 `ds_pii`，域库只存 `phone_ref` 与加盐 `phone_hash`；`account_phone` 承担
+   「手机号 → 账号」反查（`account.username` 保持非手机号编号）；
+4. 绑定/解绑/换绑写 `audit_log`（`WECHAT_BIND`/`WECHAT_UNBIND`），解绑保留历史（`UNBOUND`）。
+
+002 新增端点清单：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/v1/auth/wechat/login` | 微信 code 换登录态（匿名可达） |
+| POST | `/v1/auth/wechat/bind` | 手机号授权后绑定（幂等键必填，409 平铺 `reason`） |
+| GET/DELETE | `/v1/account/wechat-binding` | 绑定查询/解绑（需登录，不限定角色） |
+| POST/GET | `/v1/notify/subscriptions` | 订阅票据登记/本人记录（模板 ID 由服务端解析） |
+| POST | `/v1/teacher/safety/trip-share` | 行程共享开关（对齐 Web 既有约定） |
+| POST | `/v1/teacher/lessons/{lessonNo}/trip-points` | 节点式位置点上报（±2h 窗口） |
+| GET | `/v1/parent/lessons/{lessonNo}/trip` | 家长查看行程（仅本课次监护人） |
+| POST | `/v1/teacher/lessons/{lessonNo}/checkin-manual` | 无定位手动确认到课（显式无坐标） |
+| POST | `/v1/parent/safety/sos` | 家长一键求助（坐标可空，教师路径沿用 `/v1/teacher/safety/sos`） |
+| POST | `/v1/orders/{orderNo}/wechat-pay-params` | 微信支付参数（R1 闸门，默认不注册） |
+
+行程与安全（US4）：
+
+- 位置点只追加（库层 `BEFORE DELETE` 触发器），一次上报一行，**不采集持续后台轨迹**；
+- `RetentionJob` 同一 90 天口径清理 `safety_event` 与 `trip_point` 的坐标，元数据保留；
+- 定位被拒绝时降级：打卡走手动确认、行程降级为纯状态流转、求助允许无坐标（FR-112/FR-119）。
+
+订阅消息（US3）：
+
+- 一次授权一次下发：票据 `PENDING → SENT/FAILED`，7 天过期置 `EXPIRED`；
+- Redis `notify:{eventType}:{accountNo}:{bizRef}` SETNX 前置去重，库层 `uk_dedupe` 兜底；
+- 下发失败只记 `FAILED` 与日志，不回滚业务；未订阅/未绑定微信静默跳过（消息是增强通道）。
+
 ---
 
 ## 9. 定时任务
@@ -301,7 +346,7 @@ sequenceDiagram
 | `DisputeTimeoutJob` | 每日 02:45 UTC | 纠纷超时处理 |
 | `DailyReconcileJob` | 每日 02:00 UTC | 日对账，差异写入批次并阻断当日结算 |
 | `CreditReplayJob` | 每月 1 日 00:05 UTC | 积分快照生成 |
-| `RetentionJob` | 每日 03:30 UTC | 安全事件 90 天坐标清理 |
+| `RetentionJob` | 每日 03:30 UTC | 安全事件与行程位置点 90 天坐标清理（元数据保留） |
 
 ---
 

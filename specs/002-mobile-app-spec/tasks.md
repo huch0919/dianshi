@@ -187,10 +187,10 @@
 - [x] T073 [P] `specs/002-mobile-app-spec/quickstart.md`：运行与端到端验证指南（docker compose 中间件、IDE JBR 打包/启动、Taro 开发者工具 + 真机冒烟「登录绑定→建档→匹配→打卡→求助」、US1~US4 验收步骤与判定），并把「后端手工启动 / VSCode·Trae 任务」既有结论落进文档（✅ 已交付，含 M1~M7 验收场景、自动化验证、回滚顺序）
 - [ ] T074 [P] 兜底开关：服务端科目可见性 `subject_visibility`（`backend/catalog/...` 或 `backend/demand/...` 提供配置读取，`backend/ops/...` 提供运营开关端点，支持按地区/资质隐藏科目入口，**不改代码不发版**）接入 `frontend/src/modules/parent/demand/DemandFormPage.vue` 与 `miniprogram/src/pages/parent/demand-form.tsx` 的科目渲染（R2 被拒兜底）；同时接入 `dianshi.notify.enabled` 总开关
 - [ ] T075 渠道一致性回归：扩展 `backend/platform-api/src/test/java/com/dianshi/api/contract/` 断言同一账号 Web/移动端可见与可操作范围完全一致（FR-104/SC-102），并确认 `backend/platform-common/src/test/java/com/dianshi/arch/ModuleBoundaryTest.java` 对 `identity.wechat`、`ops.notify`、新增 `safety.trip` 依赖方向无违规
-- [ ] T076 [P] 老版本兼容策略文档：新增 `docs/mobile-compat.md`（灰度期缺失字段按默认值处理不崩溃、接口只加不改不删语义、小程序最低基础库版本），对应 spec Edge Cases 末条
+- [x] T076 [P] 老版本兼容策略文档：新增 `docs/mobile-compat.md`（灰度期缺失字段按默认值处理不崩溃、接口只加不改不删语义、小程序最低基础库版本），对应 spec Edge Cases 末条（✅ 已交付：接口演进四原则、缺失/未知字段默认值表、基础库 ≥3.5.5 与旧版降级、提测清单）
 - [ ] T077 [P] 性能与稳定性：主包 ≤2MB 分包校验、移动端首屏关键接口串行调用合并/缓存（目标 ≤1s）、崩溃/白屏率埋点上报与 ≤0.5% 会话告警（SC-107）
 - [ ] T078 [P] 安全加固清单：确认 AppSecret/模板 ID 不入仓不入业务库（仅环境变量/配置中心）、`wechat_binding.phone_ref` 指向 `ds_pii.pii_person.person_ref` 且域库无手机号明文、绑定与换绑审计可查、`/internal/escrow/deposit-callback` 未被移动端路径绕过
-- [ ] T079 文档回写：`docs/design.md` 增补移动端接入章节（认证链路、行程补齐、消息触达）与端点清单、`specs/001-baseline-platform-spec/risks.md` 更新 R1/R2 状态
+- [x] T079 文档回写：`docs/design.md` 增补移动端接入章节（认证链路、行程补齐、消息触达）与端点清单、`specs/001-baseline-platform-spec/risks.md` 更新 R1/R2 状态（✅ `design.md` §8.2 + §9 保留期更新；`risks.md` 追加「五、002 移动端风险状态」R1 未通过/R2 待锁定 + M1~M7）
 - [ ] T080 运行 quickstart.md 全量校验（含后端 `clean package` 与契约测试集合）并记录结果
 
 ---

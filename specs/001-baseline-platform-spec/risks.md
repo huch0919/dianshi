@@ -54,3 +54,26 @@
 | A5 | 评价刷分污染积分与排序 | H | 同一设备指纹集中评价；`weight_bps < 10000` 占比异常升高；亲属订单集中 | 规则化权重（设备重合、关系链、履约历史）；教师互评不计分；异常清单进运营 |
 | A6 | 积分回放不一致 | M | 快照 + 后续事件累加结果 ≠ 当前分值 | 每日回放校验任务；不一致即告警并冻结档位变更；事件不可改删 |
 | A7 | 试课后转化率低导致教师不愿意接试课 | M | `trial_lesson` 完成率低；试课教师退出率高 | 试课补贴策略与教师档位挂钩；试课评价纳入积分正向反馈 |
+
+---
+
+## 五、002 移动端（微信小程序）风险状态
+
+### 5.1 里程碑风险（research R1/R2）
+
+| ID | 风险 | 等级 | 当前状态 | 缓解措施 |
+|---|---|---|---|---|
+| R1 | 微信支付入托管通道未经真实验证即上线，导致资金路径不合规或对账失真 | H | **未通过**：沙箱 E2E、对账差异=0、法务书面判定三项均未完成 | 代码侧合入闸门已生效：`dianshi.wechat.pay.enabled` 默认 `false`，T040~T043 未合入，`/v1/orders/{orderNo}/wechat-pay-params` 不注册；小程序支付入口按开关置灰并给出既有 Web 回退路径；**验证通过并留档后方可打开开关** |
+| R2 | 类目上架被拒导致小程序无法发布 | M | **待发布前锁定**：提审前 2 周锁定类目与材料 | 不阻塞开发；兜底为服务端 `subject_visibility` 科目开关（按地区/资质隐藏入口，不发版即可调整） |
+
+### 5.2 新增风险
+
+| ID | 风险 | 等级 | 识别信号 | 缓解措施 |
+|---|---|---|---|---|
+| M1 | 微信手机号二次放号导致账号错绑 | H | 同一 `phone_hash` 同时存在多条 ACTIVE 绑定；新 openid 命中既有账号的 `account_phone` | 绑定时三重校验：openid 已绑定（`OPENID_ALREADY_BOUND`）、手机号已微信绑定（`PHONE_SECONDARY_ISSUE`）、`account_phone` 归属不符（409）；**禁止静默迁移**，转人工核验；`uk_openid` + `uk_phone_hash` 库层兜底 |
+| M2 | 小程序端绕过服务端规则（自行放宽时段/优惠/退款） | H | 客户端出现本地规则判断；同一动作 Web 与小程序结果不一致 | 移动端只做展示与调用，全部规则由服务端判定（FR-120）；契约测试与渠道一致性回归（T075） |
+| M3 | 持续后台轨迹采集越界，触碰隐私红线 | H | 出现 `onLocationChange` 持续监听；`trip_point` 写入频率异常 | 仅节点式上报（DEPART/ARRIVE/MANUAL），库层禁止删除，90 天清理坐标；`recorded_at` 限制课次 ±2h 防回填；定位被拒绝时降级为状态流转 |
+| M4 | 订阅消息打扰或重复下发 | M | 同一事件同接收人收到多条；`subscribe_grant` 出现无票据下发 | 一次授权一次下发；Redis SETNX + `uk_dedupe` 双层去重；未订阅静默跳过；总开关 `dianshi.notify.enabled` |
+| M5 | dev 简化登录端点在泄露到生产后被匿名建号 | H | 生产环境 `POST /v1/auth/token` 可匿名调用并新建账号 | `dianshi.auth.dev-token-enabled` 默认开、生产置 false（控制器不注册）；匿名前缀收紧为 `/v1/auth/wechat/`；`DevTokenProductionDisabledTest` 锁定 |
+| M6 | AppSecret / 模板 ID 进入代码仓库或业务库 | H | 仓库出现 `app-secret` 明文；`subscribe_grant.template_id` 被前端传入 | 仅环境变量/配置中心注入；客户端 MUST NOT 传模板 ID；启动配置键已在 `application.yml` 声明为空默认 |
+| M7 | 小程序老版本被服务端变更打挂 | M | 老版本出现白屏/字段 undefined；新增必填字段 | 只加不改不删、错误码只增不改；缺失字段按默认值处理；见 `docs/mobile-compat.md` |
