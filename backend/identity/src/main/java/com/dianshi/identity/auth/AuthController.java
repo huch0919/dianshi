@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.dianshi.common.error.BusinessException;
 import com.dianshi.common.error.ErrorCode;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -13,9 +14,13 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * M1 dev 简化登录端点：按 username 查账号，不存在则按请求角色自动创建 dev 账号，
  * 均不校验密码，签发 24h JWT。生产化前必须替换为密码校验（BCrypt）。
+ *
+ * <p>002 移动端 T015：受 {@code dianshi.auth.dev-token-enabled} 控制，
+ * 生产置 false 时本控制器不注册，{@code POST /v1/auth/token} 直接 404，自动建号路径不可达。</p>
  */
 @RestController
 @RequestMapping("/v1/auth")
+@ConditionalOnProperty(name = "dianshi.auth.dev-token-enabled", havingValue = "true", matchIfMissing = true)
 public class AuthController {
 
     private static final Duration TOKEN_TTL = Duration.ofHours(24);

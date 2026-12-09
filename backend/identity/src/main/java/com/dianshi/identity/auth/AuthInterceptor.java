@@ -14,10 +14,17 @@ import org.springframework.web.servlet.HandlerInterceptor;
  * JWT 鉴权拦截器：解析 Bearer token、写入 AuthContext，
  * 并按路径前缀做角色校验（/v1/teacher/** → TEACHER，/v1/parent/**、/v1/demands/**、
  * /v1/matches/** → GUARDIAN，/v1/ops/** → OPS）。
+ * <p>
+ * 匿名放行前缀按配置注入（002 移动端 T015）：开发默认 {@code /v1/auth/} 整段放行；
+ * 生产收紧为 {@code /v1/auth/wechat/}，使 dev 简化登录端点必须携带 JWT 才可达（配合
+ * {@code dianshi.auth.dev-token-enabled=false} 双重关闭）。
  */
 public class AuthInterceptor implements HandlerInterceptor {
 
     public static final String AUTH_PRINCIPAL_ATTRIBUTE = "authPrincipal";
+
+    /** 未显式配置时的开发默认放行前缀（与既有行为一致）。 */
+    public static final List<String> DEFAULT_PUBLIC_PREFIXES = List.of("/v1/auth/", "/actuator/", "/error/");
 
     private static final Map<String, Role> ROLE_PATH_PREFIXES = Map.of(
             "/v1/teacher/", Role.TEACHER,
@@ -25,12 +32,17 @@ public class AuthInterceptor implements HandlerInterceptor {
             "/v1/demands/", Role.GUARDIAN,
             "/v1/matches/", Role.GUARDIAN,
             "/v1/ops/", Role.OPS);
-    private static final List<String> PUBLIC_PREFIXES = List.of("/v1/auth/", "/actuator/", "/error/");
 
     private final JwtTokenService jwtTokenService;
+    private final List<String> publicPrefixes;
 
     public AuthInterceptor(JwtTokenService jwtTokenService) {
+        this(jwtTokenService, DEFAULT_PUBLIC_PREFIXES);
+    }
+
+    public AuthInterceptor(JwtTokenService jwtTokenService, List<String> publicPrefixes) {
         this.jwtTokenService = jwtTokenService;
+        this.publicPrefixes = List.copyOf(publicPrefixes);
     }
 
     @Override
@@ -59,9 +71,13 @@ public class AuthInterceptor implements HandlerInterceptor {
         if (path == null) {
             return false;
         }
-        return path.equals("/v1/auth") || path.startsWith("/v1/auth/")
-                || path.equals("/actuator") || path.startsWith("/actuator/")
-                || path.equals("/error") || path.startsWith("/error/");
+        for (String prefix : publicPrefixes) {
+            String base = prefix.endsWith("/") ? prefix.substring(0, prefix.length() - 1) : prefix;
+            if (path.equals(base) || path.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String extractBearerToken(HttpServletRequest request) {

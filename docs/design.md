@@ -331,6 +331,19 @@ java -jar platform-bootstrap/target/platform-bootstrap-0.1.0-SNAPSHOT.jar
 | `WEB_STATIC_DIR` | `frontend/dist` | 前端静态目录 |
 | `dianshi.export.dir` | `exports` | 导出文件目录（已加入 `.gitignore`） |
 
+002 移动端新增配置键（`application.yml` 的 `dianshi.*`，密钥仅环境变量注入）：
+
+| 键 | 环境变量 | 默认 | 说明 |
+|---|---|---|---|
+| `dianshi.wechat.app-id` / `app-secret` | `DIANSHI_WECHAT_APP_ID/APP_SECRET` | 空（未配置则微信端点报「渠道未启用」） | 小程序凭据，AppSecret 禁止入仓/入业务库 |
+| `dianshi.wechat.pay-enabled` | `DIANSHI_WECHAT_PAY_ENABLED` | `false` | R1 合入闸门：微信支付入托管验证通过前保持 false |
+| `dianshi.wechat.phone-salt` | `DIANSHI_WECHAT_PHONE_SALT` | dev 值 | `phone_hash` 加盐盐值，生产覆盖且不得轮换 |
+| `dianshi.trip.store` | `DIANSHI_TRIP_STORE` | `redis` | 行程共享开关存储：`redis`（键 `trip:share:{lessonNo}`）/ `memory` 回退 |
+| `dianshi.notify.enabled` | `DIANSHI_NOTIFY_ENABLED` | `false` | 订阅消息下发总开关 |
+| `dianshi.notify.templates.*` | `DIANSHI_TPL_*` | 空 | 四类事件模板 ID（来自配置中心，不硬编码） |
+| `dianshi.auth.dev-token-enabled` | `DIANSHI_AUTH_DEV_TOKEN_ENABLED` | `true` | dev 简化登录端点开关，生产置 `false`（T015） |
+| `dianshi.auth.public-prefixes` | `DIANSHI_AUTH_PUBLIC_PREFIXES` | `/v1/auth/` | 匿名放行前缀；生产收紧为 `/v1/auth/wechat/` |
+
 ### 10.3 前端
 
 ```bash

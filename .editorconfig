@@ -1,0 +1,22 @@
+# 统一编辑器基础约定（跨 IDE）
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# 前端与小程序：TypeScript / JavaScript / JSON / 样式统一 2 空格
+[*.{ts,tsx,js,jsx,mjs,cjs,json,yml,yaml,css,scss,less,html,vue,wxml,wxss}]
+indent_size = 2
+
+# Markdown 保留行尾空格（换行语义）
+[*.md]
+trim_trailing_whitespace = false
+
+# Maven Wrapper / 脚本保持原样
+[*.{cmd,bat}]
+end_of_line = crlf

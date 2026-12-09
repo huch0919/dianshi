@@ -54,6 +54,33 @@ dianshi:
     enabled: ${MQ_ENABLED:false}
     nameserver: ${MQ_NAMESERVER:localhost:9876}
     producer-group: dianshi-producer
+  # 002 移动端：微信渠道与订阅消息（密钥一律环境变量注入，禁止明文入仓/入业务库）
+  wechat:
+    app-id: ${DIANSHI_WECHAT_APP_ID:}
+    app-secret: ${DIANSHI_WECHAT_APP_SECRET:}
+    # research R1 合入闸门：微信支付入托管通道验证通过前 MUST 保持 false
+    pay-enabled: ${DIANSHI_WECHAT_PAY_ENABLED:false}
+    # phone_hash 加盐盐值：生产必须覆盖，且不得随版本轮换（轮换会使既有哈希全部失配）
+    phone-salt: ${DIANSHI_WECHAT_PHONE_SALT:dianshi-dev-phone-salt}
+    api-base: ${DIANSHI_WECHAT_API_BASE:https://api.weixin.qq.com}
+    access-token-ttl-seconds: 6000
+  # 行程共享状态存储：redis（默认，重启不丢、多实例共享）| memory（回退态）
+  trip:
+    store: ${DIANSHI_TRIP_STORE:redis}
+  # 订阅消息（微信模板消息下发）
+  notify:
+    enabled: ${DIANSHI_NOTIFY_ENABLED:false}
+    # 模板 ID 来自配置中心，不硬编码（data-model §3）
+    templates:
+      lesson-reminder: ${DIANSHI_TPL_LESSON_REMINDER:}
+      confirm-lesson-nudge: ${DIANSHI_TPL_CONFIRM_LESSON_NUDGE:}
+      verify-result: ${DIANSHI_TPL_VERIFY_RESULT:}
+      refund-progress: ${DIANSHI_TPL_REFUND_PROGRESS:}
+  # dev 简化登录端点：生产 MUST 置 false（关闭 /v1/auth/token 匿名自动建号，T015）
+  auth:
+    dev-token-enabled: ${DIANSHI_AUTH_DEV_TOKEN_ENABLED:true}
+    # 匿名放行前缀：dev 为 /v1/auth/（含 dev token 端点），生产收紧为 /v1/auth/wechat/
+    public-prefixes: ${DIANSHI_AUTH_PUBLIC_PREFIXES:/v1/auth/}
 
 management:
   endpoints:
