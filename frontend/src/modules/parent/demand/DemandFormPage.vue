@@ -1,7 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ensureGuardianToken, createDemand, type Demand, type DemandCreate } from '../../../shared/api/parentApi'
+import {
+  ensureGuardianToken,
+  createDemand,
+  getSubjectVisibility,
+  type Demand,
+  type DemandCreate
+} from '../../../shared/api/parentApi'
 
 /** 监护人授权政策版本（演示固定值，真实场景由平台下发） */
 const POLICY_VERSION = 'POLICY-GUARDIAN-2026.11'
@@ -34,7 +40,6 @@ const SUBJECT_OPTIONS: { value: string; label: string }[] = [
 ]
 
 const PERSONALITY_OPTIONS: string[] = ['耐心', '严格', '活泼', '启发式', '游戏化', '鼓励型']
-
 const MODE_OPTIONS: { value: Mode; label: string }[] = [
   { value: 'ONLINE', label: '线上' },
   { value: 'OFFLINE', label: '线下' },
@@ -88,6 +93,30 @@ const loading = ref(false)
 const submitting = ref(false)
 const pageError = ref('')
 const submitError = ref('')
+/** T074 兜底开关：运营按学段/地区隐藏的科目码；读取失败时保持全量科目，不影响建档 */
+const hiddenSubjects = ref<string[]>([])
+const subjectOptions = computed(() =>
+  SUBJECT_OPTIONS.filter((opt) => !hiddenSubjects.value.includes(opt.value))
+)
+
+/** 按当前学段刷新可见科目（运营改配置后刷新页面即生效，无需发版） */
+async function loadSubjectVisibility(): Promise<void> {
+  try {
+    const view = await getSubjectVisibility({
+      gradeBand: form.gradeBand || undefined
+    })
+    hiddenSubjects.value = Array.isArray(view?.hiddenSubjects) ? view.hiddenSubjects : []
+  } catch {
+    hiddenSubjects.value = []
+  }
+}
+
+watch(
+  () => form.gradeBand,
+  () => {
+    void loadSubjectVisibility()
+  }
+)
 
 /** 学段为小学/初中时视为未成年人，监护人授权区自动出现 */
 const isMinor = computed(() => form.gradeBand === 'PRIMARY' || form.gradeBand === 'JUNIOR')
@@ -199,6 +228,7 @@ onMounted(async () => {
   loading.value = true
   try {
     await ensureGuardianToken()
+    await loadSubjectVisibility()
   } catch (err) {
     pageError.value = err instanceof Error ? err.message : '初始化失败，请稍后重试'
   } finally {
@@ -232,7 +262,7 @@ onMounted(async () => {
         <span>薄弱科目 weakSubjects（可多选）</span>
         <div class="chips">
           <button
-            v-for="opt in SUBJECT_OPTIONS"
+            v-for="opt in subjectOptions"
             :key="opt.value"
             type="button"
             class="chip"

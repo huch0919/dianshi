@@ -55,6 +55,26 @@ export interface MatchRequestBody {
   relaxOverrides?: RelaxOverrides
 }
 
+/** 科目入口可见性（T074）：运营开关实时生效，前端仅按返回码不渲染对应科目 */
+export interface SubjectVisibilityView {
+  hiddenSubjects: string[]
+}
+
+/**
+ * GET /v1/parent/subject-visibility：按学段/地区取应隐藏的科目码。
+ * 读取失败时调用方应保持全量科目（兜底开关不可用不得影响建档）。
+ */
+export function getSubjectVisibility(params?: {
+  gradeBand?: string
+  region?: string
+}): Promise<SubjectVisibilityView> {
+  const query = new URLSearchParams()
+  if (params?.gradeBand) query.set('gradeBand', params.gradeBand)
+  if (params?.region) query.set('region', params.region)
+  const suffix = query.toString()
+  return apiGet<SubjectVisibilityView>(`/v1/parent/subject-visibility${suffix ? `?${suffix}` : ''}`)
+}
+
 /** POST /v1/demands：为孩子创建需求档案（201 返回 Demand，含版本与授权状态） */
 export function createDemand(body: DemandCreate): Promise<Demand> {
   return apiPost<Demand>('/v1/demands', body)
