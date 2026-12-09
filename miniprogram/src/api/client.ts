@@ -103,6 +103,8 @@ export interface TripPointCreate {
   longitude: number
   /** 定位精度（米） */
   accuracyM?: number | null
+  /** 来源，缺省 DEVICE（手动确认到课走 checkin-manual，不写位置点） */
+  source?: TripPointSource
   /** 客户端采集时间，MUST 落在课次预约时段 ±2h 内 */
   recordedAt: string
 }
@@ -228,6 +230,37 @@ export function manualCheckin(lessonNo: string, idemKey?: string): Promise<Manua
   return apiPost<ManualCheckinResult>(`/v1/teacher/lessons/${encodeURIComponent(lessonNo)}/checkin-manual`, undefined, {
     idempotencyKey: idemKey,
   })
+}
+
+/* ------------------------------------------------------------------ */
+/* 一键求助（FR-118：家长与教师各一条路径，坐标可选）                    */
+/* ------------------------------------------------------------------ */
+
+/** 求助受理结果（后端 SosRecord；定位被拒时仍受理，摘要标记无定位来源） */
+export interface SosRecord {
+  sosNo?: string
+  triggeredAt?: string
+  /** 是否已通知家长（教师求助时为 true） */
+  notifiedGuardian?: boolean
+  /** 是否已通知运营（两角色求助都必须为 true） */
+  notifiedOps?: boolean
+}
+
+/**
+ * POST /v1/teacher/safety/sos 或 POST /v1/parent/safety/sos：一键求助。
+ * 坐标可为空（用户拒绝定位），服务端仍立即入运营队列。
+ */
+export function triggerSos(
+  lessonNo: string,
+  role: AccountRole,
+  location?: { latitude: number; longitude: number } | null,
+  idemKey?: string
+): Promise<SosRecord> {
+  const path = role === 'TEACHER' ? '/v1/teacher/safety/sos' : '/v1/parent/safety/sos'
+  const body = location
+    ? { lessonNo, latitude: location.latitude, longitude: location.longitude }
+    : { lessonNo }
+  return apiPost<SosRecord>(path, body, { idempotencyKey: idemKey })
 }
 
 /* ------------------------------------------------------------------ */

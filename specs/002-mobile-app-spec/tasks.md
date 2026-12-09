@@ -171,11 +171,11 @@
 
 ### 小程序：行程与求助
 
-- [ ] T067 [P] [US4] `miniprogram/src/pages/teacher/trip.tsx`：「开始行程」上报出发 + 到达（自动成为第二点）+ 手动「更新位置」；仅节点式，**MUST NOT** 使用 `onLocationChange` 持续采集
-- [ ] T068 [P] [US4] `miniprogram/src/pages/parent/trip.tsx`：≥1 个位置点时展示最近位置/更新时间/预计到达（沿用基线 ETA 字段）；无位置点显示「教师尚未开始行程」，**不显示过期位置**（US4-AC2）
-- [ ] T069 [P] [US4] `miniprogram/src/pages/common/sos.tsx`：一键求助（家长端与教师端核心页一步可达），确认后 `POST /v1/lessons/{lessonNo}/sos`，页面给出「已受理」反馈与后续指引（FR-118/SC-105 ≤60s 进入运营队列）；复用件 `miniprogram/src/components/SosFab.tsx`
-- [ ] T070 [US4] `miniprogram/src/pages/teacher/home.tsx`、`miniprogram/src/pages/parent/home.tsx` 挂载 `<SosFab/>`（US4-AC3 一步可达，不埋二级菜单）
-- [ ] T071 [US4] 定位授权撤回降级：`miniprogram/src/core/location.ts` + `miniprogram/src/pages/parent/trip.tsx` + `miniprogram/src/pages/teacher/trip.tsx` 在授权被撤回时降级为纯状态流转（出发/到达/完课），不阻断履约，并停止新增采集（US4-AC4/FR-119）
+- [X] T067 [P] [US4] `miniprogram/src/pages/teacher/trip.tsx`：「开始行程」上报出发 + 到达（自动成为第二点）+ 手动「更新位置」；仅节点式，**MUST NOT** 使用 `onLocationChange` 持续采集（✅ 开启共享后再上报，幂等键按动作复用；定位不可用降级为纯状态流转并给出「手动确认到课」出口）
+- [X] T068 [P] [US4] `miniprogram/src/pages/parent/trip.tsx`：≥1 个位置点时展示最近位置/更新时间/预计到达（沿用基线 ETA 字段）；无位置点显示「教师尚未开始行程」，**不显示过期位置**（US4-AC2）（✅ 30 秒轮询 `GET /v1/parent/lessons/{lessonNo}/trip`，未共享时给出教师侧说明）
+- [X] T069 [P] [US4] `miniprogram/src/pages/common/sos.tsx`：一键求助（家长端与教师端核心页一步可达），确认后 `POST /v1/lessons/{lessonNo}/sos`，页面给出「已受理」反馈与后续指引（FR-118/SC-105 ≤60s 进入运营队列）；复用件 `miniprogram/src/components/SosFab.tsx`（✅ 按既有后端实现分角色调用 `POST /v1/teacher/safety/sos` 与 `POST /v1/parent/safety/sos`；坐标可选，定位被拒仍受理；`SosFab` 提供可编辑弹窗补课次号的兜底）
+- [X] T070 [US4] `miniprogram/src/pages/teacher/home.tsx`、`miniprogram/src/pages/parent/home.tsx` 挂载 `<SosFab/>`（US4-AC3 一步可达，不埋二级菜单）
+- [X] T071 [US4] 定位授权撤回降级：`miniprogram/src/core/location.ts` + `miniprogram/src/pages/parent/trip.tsx` + `miniprogram/src/pages/teacher/trip.tsx` 在授权被撤回时降级为纯状态流转（出发/到达/完课），不阻断履约，并停止新增采集（US4-AC4/FR-119）（✅ 教师页定位为 null 时不新增位置点、仍可切换共享并提供手动打卡/重新授权入口；家长页只看状态，不受定位授权影响）
 
 **Checkpoint**: 四个故事全部独立可测；行程能力同时修复了既有 Web 安全中心页取不到行程状态的问题（Web 端 mock 依赖可摘除）。
 

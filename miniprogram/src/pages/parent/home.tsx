@@ -8,6 +8,7 @@ import { listDemands, type DemandSummary } from '../../api/client'
 import { buildPageUrl, openPage, requireSession } from '../../core/page'
 import EmptyState from '../../components/EmptyState'
 import ErrorState from '../../components/ErrorState'
+import SosFab from '../../components/SosFab'
 import {
   badgeStyle,
   cardStyle,
@@ -142,6 +143,9 @@ export default function ParentHomePage() {
       <Button size='mini' style={ghostButtonStyle} onClick={() => openPage('/pages/common/notifications')}>
         消息中心
       </Button>
+
+      {/* T070：家长端核心页一步求助（课次未知时弹窗补齐） */}
+      <SosFab role='GUARDIAN' bottom={48} />
     </View>
   )
 }

@@ -15,6 +15,7 @@ export default defineAppConfig({
     'pages/common/role-entry',
     'pages/common/account',
     'pages/common/notifications',
+    'pages/common/sos',
   ],
   subPackages: [
     {
