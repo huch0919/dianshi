@@ -200,3 +200,26 @@ cd miniprogram; npm run test
 2. 关微信登录入口（前端）；保留已签发 JWT 自然过期。
 3. `dianshi.trip.store=memory` 可临时回退行程开关实现。
 4. 4 张新表与迁移**保留不 DROP**（留痕）；`account`/`safety_event` 等基线表零改动。
+
+## 9. T080 全量校验记录（2026-12-09）
+
+环境：Windows + IDE 自带 JBR 21 + Maven；本机 Docker Desktop 引擎不可用，容器/ES 用例按名单排除，其余全量执行。
+
+| 校验项 | 命令 | 结果 |
+|---|---|---|
+| 后端打包 + 全量测试 | `mvn -f backend/pom.xml clean package "-Dtest=!<容器用例>" "-Dsurefire.failIfNoSpecifiedTests=false"` | BUILD SUCCESS：96 套件 / 473 用例 / 0 失败 / 0 错误 / 6 跳过 |
+| 模块边界 | 随全量执行（`ModuleBoundaryTest`） | 5 条规则通过 |
+| 契约测试 | 随全量执行（`platform-api` 的 `*ContractTest`） | 全部通过（含 WechatAuth/Notify/ChannelConsistency/ContractSchema） |
+| 小程序静态检查 | `npm run lint` + `npx tsc --noEmit` | 通过 |
+| 小程序单测 | `npm test` | 2 套件 / 9 用例通过 |
+| 小程序构建 | `npm run build:weapp` | 编译成功 |
+| 主包体积 | `npm run check:size` | 主包 0.35 MB（≤ 2 MB）/ 分包 0.18 MB |
+
+排除的容器用例（Docker 恢复后应改用 `mvn verify` 全量补跑）：
+`SafetyRetentionTest`、`SharedRoomModelTest`、`GuardianConsentRepositoryTest`、`PiiPersonRepositoryTest`/`PiiPersonRepositoryIT`、
+`OpsCaseServiceTest`、`TeacherRepositoryTest`、`TeacherIndexSync*`、`StudentDemandRepositoryTest`、`EsTeacherRecallTest`/`EsTeacherRecallIT`、
+`BookingFlowAcceptanceTest`、`LessonRepositoryTest`、`TrialOrderRepositoryTest`、`CreditNonMonetaryTest`、`ReputationDbAcceptanceTest`、
+`JdbcCreditLedgerRepositoryTest`、`IdempotencyConcurrencyTest`、`SettlementAuditListenerTest`、`DailyReconcileJobTest`、
+`EscrowAccountRepositoryTest`、`EscrowCallbackTest`、`PartialRefundServiceTest`、`RefundRetrySchedulerTest`、`TrialRefundServiceTest`。
+
+未执行项：T045 真机联调（需微信 AppID 与真机）、T040~T043（R1 闸门，微信支付验证通过前不合入）。
