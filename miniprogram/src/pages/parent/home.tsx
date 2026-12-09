@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Text, View } from '@tarojs/components'
 import { listDemands, type DemandSummary } from '../../api/client'
+import { cached } from '../../core/cache'
 import { buildPageUrl, openPage, requireSession } from '../../core/page'
 import EmptyState from '../../components/EmptyState'
 import ErrorState from '../../components/ErrorState'
@@ -52,7 +53,8 @@ export default function ParentHomePage() {
     setLoading(true)
     setError('')
     try {
-      const list = await listDemands()
+      // T077：首屏档案列表 30 秒内复用缓存，减少页面往返的串行请求（写档后由建档页失效）
+      const list = await cached('demands:list', 30_000, () => listDemands())
       setDemands(list)
     } catch (err) {
       setDemands([])

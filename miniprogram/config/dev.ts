@@ -8,7 +8,7 @@
  *
  * ⚠️ 本文件 MUST NOT 写入任何密钥：AppSecret 只在服务端（见 .env.example 安全说明）。
  */
-import { resolveApiBase, resolveWechatPayEnabled } from './env'
+import { resolveApiBase, resolveTelemetryUrl, resolveWechatPayEnabled } from './env'
 
 const apiBase = resolveApiBase()
 
@@ -19,6 +19,8 @@ export default {
     TARO_APP_API_BASE: JSON.stringify(apiBase),
     // R1 合入闸门：支付入口默认关闭，仅在显式配置时打开
     TARO_APP_WECHAT_PAY_ENABLED: JSON.stringify(resolveWechatPayEnabled() ? 'true' : 'false'),
+    // T077 崩溃/白屏埋点上报地址（空 = 只本地缓冲）
+    TARO_APP_TELEMETRY_URL: JSON.stringify(resolveTelemetryUrl()),
   },
   defineConstants: {},
   mini: {},

@@ -15,6 +15,7 @@ import Taro from '@tarojs/taro'
 import { ApiError, setSilentReauthHandler } from './http'
 import { wechatBind, wechatLogin, type AccountRole, type BindConflictReason, type WechatLoginResult } from '../api/client'
 import { clearSession, getRole, getToken, setAccountId, setAccountNo, setRole, setToken } from './storage'
+import { clearCache } from './cache'
 
 /** 家长首页（分包 parent） */
 export const PARENT_HOME = '/pages/parent/home'
@@ -188,9 +189,10 @@ export function restoreSession(): AccountRole | null {
   return null
 }
 
-/** 退出登录：清本地会话（服务端 JWT 自然过期，无状态端点） */
+/** 退出登录：清本地会话与首屏缓存（服务端 JWT 自然过期，无状态端点） */
 export function signOut(): void {
   clearSession()
+  clearCache()
 }
 
 /**

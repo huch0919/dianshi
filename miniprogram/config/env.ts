@@ -75,3 +75,12 @@ export function resolveWechatPayEnabled(): boolean {
   loadDotEnv()
   return process.env.DIANSHI_WECHAT_PAY_ENABLED === 'true'
 }
+
+/**
+ * 崩溃/白屏埋点上报地址（T077），默认空 = 只本地缓冲不对外发送。
+ * 上报体只含会话/页面/错误摘要，不含个人信息。
+ */
+export function resolveTelemetryUrl(): string {
+  loadDotEnv()
+  return process.env.DIANSHI_TELEMETRY_URL || ''
+}

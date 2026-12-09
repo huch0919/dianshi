@@ -20,6 +20,8 @@ import {
   type GradeBand,
 } from '../../api/client'
 import { ApiError, ErrorCode } from '../../core/http'
+import { invalidatePrefix } from '../../core/cache'
+import { getSubjectVisibility } from '../../api/visibility'
 import { buildPageUrl, openPage, readPageParams, requireSession } from '../../core/page'
 import { newIdempotencyKey } from '../../core/uuid'
 import TimeSlotPicker, { type TimeSlotValue } from '../../components/TimeSlotPicker'
@@ -131,10 +133,32 @@ export default function DemandFormPage() {
   const [result, setResult] = useState<Demand | null>(null)
   const [idemKey, setIdemKey] = useState(() => newIdempotencyKey())
   const [authed, setAuthed] = useState(true)
+  /** T074 兜底开关：运营按学段隐藏的科目码；已选中的科目仍保留展示，便于用户取消 */
+  const [hiddenSubjects, setHiddenSubjects] = useState<string[]>([])
 
   useEffect(() => {
     setAuthed(requireSession())
   }, [])
+
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      try {
+        const view = await getSubjectVisibility({ gradeBand: gradeBand || undefined })
+        if (alive) {
+          setHiddenSubjects(Array.isArray(view?.hiddenSubjects) ? view.hiddenSubjects : [])
+        }
+      } catch {
+        // 兜底开关不可用不得影响建档：保持全量科目
+        if (alive) {
+          setHiddenSubjects([])
+        }
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [gradeBand])
 
   const gradeIndex = GRADE_OPTIONS.findIndex((option) => option.value === gradeBand)
   const modeLabel = MODE_OPTIONS.find((option) => option.value === mode)?.label ?? mode
@@ -194,6 +218,8 @@ export default function DemandFormPage() {
         ? await updateDemand(demandNo, body, idemKey)
         : await createDemand(body, idemKey)
       setResult(saved)
+      // T077：建档/改档成功后失效首屏档案缓存，避免首页展示旧版本
+      invalidatePrefix('demands:')
       Taro.showToast({ title: isEdit ? '已生成新版本' : '建档成功', icon: 'success' }).catch(() => undefined)
     } catch (err) {
       // 网络失败复用同一幂等键重试；业务失败后下次提交使用新键，避免参数不一致的幂等冲突
@@ -329,7 +355,9 @@ export default function DemandFormPage() {
         <View style={fieldStyle}>
           <Text style={labelStyle}>薄弱科目（可多选，学科与非学科均可）</Text>
           <View style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap' }}>
-            {SUBJECT_OPTIONS.map((option) => (
+            {SUBJECT_OPTIONS.filter(
+              (option) => !hiddenSubjects.includes(option.value) || weakSubjects.includes(option.value)
+            ).map((option) => (
               <View
                 key={option.value}
                 style={weakSubjects.indexOf(option.value) >= 0 ? chipActiveStyle : chipStyle}

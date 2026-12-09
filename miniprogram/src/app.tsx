@@ -13,6 +13,11 @@
 import type { PropsWithChildren } from 'react'
 import Taro from '@tarojs/taro'
 import { homePageOf, restoreSession, LOGIN_PAGE } from './core/auth'
+import { installTelemetry } from './core/telemetry'
+import AppErrorBoundary from './components/AppErrorBoundary'
+
+// T077：注册崩溃/未捕获异常埋点（未配置上报端点时只留本地缓冲，不影响启动）
+installTelemetry()
 
 /** 去掉 query 后比较路由路径，例如 pages/parent/home?x=1 → /pages/parent/home */
 function normalizePath(rawPath?: string): string {
@@ -36,5 +41,5 @@ export default function App({ children }: PropsWithChildren<Record<string, unkno
     }
   })
 
-  return children
+  return <AppErrorBoundary>{children}</AppErrorBoundary>
 }

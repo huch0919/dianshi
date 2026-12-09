@@ -111,7 +111,7 @@
 ### 契约测试与联调
 
 - [X] T044 [P] [US1] `backend/platform-api/src/test/java/com/dianshi/api/contract/WechatAuthContractTest.java`：login/bind/unbinding 的状态码、错误码（409 绑定冲突与二次放号）、请求响应 schema 断言，纳入既有契约测试集合（运行方式与同目录 `BookingContractTest.java` 一致）
-- [ ] T045 [US1] 端到端联调：以新微信账号跑 US1-AC1~AC10（开发者工具 + 真机），逐页与 Web 家长端做数据一致性抽样比对（SC-102 覆盖建档/推荐/订单/收入四类页面），结果记入 `specs/002-mobile-app-spec/quickstart.md`
+- [ ] T045 [US1] 端到端联调：以新微信账号跑 US1-AC1~AC10（开发者工具 + 真机），逐页与 Web 家长端做数据一致性抽样比对（SC-102 覆盖建档/推荐/订单/收入四类页面），结果记入 `specs/002-mobile-app-spec/quickstart.md`（⏳ 待真机：需微信 AppID 与开发者工具登录；自动化可覆盖部分已由契约测试与 lint/tsc/build 兜底，联调步骤见 quickstart 第 5 节）
 
 **Checkpoint**: MVP——US1 家长链路可独立交付。**注意**：T035 的支付入口渲染 + T040~T043 的支付动作在 R1 通过前保持回退态，其余六个动作不受影响即可验收。
 
@@ -124,12 +124,12 @@
 **Independent Test**: 用一个**新微信账号**绑定教师（或命中未入驻教师被引导入驻）→ 提交入驻 →（运营 Web 审核）→ 排期 → 次日课到课打卡 → 标记完课 → 收入可见；打卡记录含定位与时间且进入既有 `safety_event` 留痕即通过。
 
 - [X] T046 [P] [US2] `backend/catalog/src/main/java/com/dianshi/catalog/credential/CredentialController.java`：**新增资质材料上传端点** `POST /v1/teacher/credentials`（multipart，`@RequestParam type/certNo/issuedAt/expireAt` + `@RequestPart file`）；`CredentialService.upload(accountId, ...)` 已存在但**全仓无控制器暴露、无任何 multipart 端点**，本任务补齐 FR-110「现场拍照上传」的服务端入口，复用既有落盘 + `credential` 表写入 + `verify_status` 强前置，不改其核验口径（对齐既有 `CredentialServiceTest`）
-- [ ] T047 [P] [US2] `miniprogram/src/pages/teacher/home.tsx`：今日课次 + 待办（待打卡/待完课）+ 审核状态卡片（未入驻时与 Web「尚未完成入驻」卡片同语义，US2-AC1）
-- [ ] T048 [P] [US2] `miniprogram/src/pages/teacher/onboarding.tsx`：资质材料**现场拍照上传**（`Taro.chooseImage` + `Taro.uploadFile` → T046 的 `POST /v1/teacher/credentials`）+ 提交入驻（`POST /v1/teacher/applications`，`certificates` 数组含 type/certNo/issuedAt/expireAt，核验口径与 Web 一致）+ 审核进度查询；`verify_status ≠ APPROVED` 前不出现可接单入口（FR-110）
-- [ ] T049 [P] [US2] `miniprogram/src/pages/teacher/schedule.tsx`：可约时段/单价/授课方式维护（`PUT /v1/teacher/profile`，请求体即 `ProfileUpdateCommand`：`availability[{dayOfWeek,startTime,endTime}]/unitPrice/onlineEnabled/radiusM/styleTags`；无独立 availability 端点），保存即进既有同步链路（含搜索索引更新，FR-111）；复用件对齐 `miniprogram/src/components/TimeSlotPicker.tsx`
-- [ ] T050 [P] [US2] `miniprogram/src/core/location.ts`：WGS-84 定位 + 授权失败/用户拒绝的降级封装（返回 `null` 而非抛错，供 US2 打卡与 US4 行程共用）
-- [ ] T051 [US2] `miniprogram/src/pages/teacher/checkin.tsx`：到课打卡（定位+时间+课次，写既有 `safety_event`）；距离超范围给出**明确提示**而非静默通过；拒绝授权定位时改为「手动确认到课」并**显式标记无定位来源**（FR-112/US2-AC4，后端手动端点由 T063 提供）；复用件 `miniprogram/src/components/CheckinPanel.tsx`
-- [ ] T052 [P] [US2] `miniprogram/src/pages/teacher/lessons.tsx`（标记完课 → 进入家长确认流程，确认权仍在家长，US2-AC5）与 `miniprogram/src/pages/teacher/earnings.tsx`（收入与结算状态**与 Web 完全同源**，`GET /v1/teacher/earnings`；**MUST NOT** 展示或计算基线之外任何费用项，FR-113）
+- [X] T047 [P] [US2] `miniprogram/src/pages/teacher/home.tsx`：今日课次 + 待办（待打卡/待完课）+ 审核状态卡片（未入驻时与 Web「尚未完成入驻」卡片同语义，US2-AC1）
+- [X] T048 [P] [US2] `miniprogram/src/pages/teacher/onboarding.tsx`：资质材料**现场拍照上传**（`Taro.chooseImage` + `Taro.uploadFile` → T046 的 `POST /v1/teacher/credentials`）+ 提交入驻（`POST /v1/teacher/applications`，`certificates` 数组含 type/certNo/issuedAt/expireAt，核验口径与 Web 一致）+ 审核进度查询；`verify_status ≠ APPROVED` 前不出现可接单入口（FR-110）（✅ 首次入驻需先有教师档案：照片先留存、申请成功后自动补传；驳回重提时拍照即上传）
+- [X] T049 [P] [US2] `miniprogram/src/pages/teacher/schedule.tsx`：可约时段/单价/授课方式维护（`PUT /v1/teacher/profile`，请求体即 `ProfileUpdateCommand`：`availability[{dayOfWeek,startTime,endTime}]/unitPrice/onlineEnabled/radiusM/styleTags`；无独立 availability 端点），保存即进既有同步链路（含搜索索引更新，FR-111）；复用件对齐 `miniprogram/src/components/TimeSlotPicker.tsx`（✅ 按 `ProfileUpdateCommand` 实际字段 `radiusM` 提交；档案返回体不含 availability，时段以本次编辑为准）
+- [X] T050 [P] [US2] `miniprogram/src/core/location.ts`：WGS-84 定位 + 授权失败/用户拒绝的降级封装（返回 `null` 而非抛错，供 US2 打卡与 US4 行程共用）
+- [X] T051 [US2] `miniprogram/src/pages/teacher/checkin.tsx`：到课打卡（定位+时间+课次，写既有 `safety_event`）；距离超范围给出**明确提示**而非静默通过；拒绝授权定位时改为「手动确认到课」并**显式标记无定位来源**（FR-112/US2-AC4，后端手动端点由 T063 提供）；复用件 `miniprogram/src/components/CheckinPanel.tsx`
+- [X] T052 [P] [US2] `miniprogram/src/pages/teacher/lessons.tsx`（标记完课 → 进入家长确认流程，确认权仍在家长，US2-AC5）与 `miniprogram/src/pages/teacher/earnings.tsx`（收入与结算状态**与 Web 完全同源**，`GET /v1/teacher/earnings`；**MUST NOT** 展示或计算基线之外任何费用项，FR-113）
 - [X] T053 [US2] `backend/platform-api/src/main/java/com/dianshi/api/security/OwnershipInterceptor.java`：按需登记 `/v1/teacher/**` 课次与打卡归属校验（若既有拦截器已覆盖则仅补断言，不重复实现），防止跨教师打卡
 
 **Checkpoint**: US1 + US2 各自独立可测；教师链路不依赖家长移动端。
@@ -166,7 +166,7 @@
 - [X] T062 [US4] `backend/safety/src/main/java/com/dianshi/safety/trip/TripPointService.java`：教师本人归属校验（非本人课次 403）、`trip_point.point_type` 枚举白名单、`trip_point.source` 取值 DEVICE/MANUAL_CONFIRM、读取最小暴露（仅该课次所属学生的监护人与运营可读，FR-117/FR-119）
 - [X] T063 [US4] `backend/safety/src/main/java/com/dianshi/safety/trip/CheckinService.java`：新增 `manualCheckIn(lessonNo)` → 写 `safety_event(event_type=CHECKIN, latitude=NULL, longitude=NULL, summary='手动确认到课（无定位来源）…')`；**保留既有坐标非空 + 半径校验语义不削弱**，新增 `backend/safety/src/main/java/com/dianshi/safety/web/SafetyController.java` 端点 `POST /v1/teacher/lessons/{lessonNo}/checkin-manual`（US2-AC4/FR-112）
 - [X] T064 [US4] `backend/safety/src/main/java/com/dianshi/safety/web/TripController.java`：`POST /v1/teacher/safety/trip-share`（body `{lessonNo, enabled}`，写 `trip:share:{lessonNo}`，返回 `{lessonNo, tripShared, etaMinutes}`；**路径与响应必须对齐 `frontend/src/shared/api/teacherApi.ts` 的 `setTripShare` 既有约定**，Web 教师安全中心页已在调用、当前后端 404；`TripShareRegistry.setEnabled` 全仓无调用方 → 开关永为 false → 首访打卡被 409 拒，本任务同时偿还这两个缺口）+ `GET /v1/parent/lessons/{lessonNo}/trip`（返回 `{lessonNo, tripShared, etaMinutes, lastPoint, updatedAt}`，字段**必须**对齐 `frontend/src/shared/api/parentApi.ts` 既有 `TripStatus`）+ `POST /v1/teacher/lessons/{lessonNo}/trip-points`
-- [ ] T065 [P] [US4] `backend/safety/src/test/java/com/dianshi/safety/trip/TripPointRepositoryTest.java` 与 `backend/safety/src/test/java/com/dianshi/safety/trip/TripShareEndpointTest.java`：±2h 越界拒绝、非本人 403、家长越权读 403/404、开关联动首访打卡不再被误拒、Redis 开关跨实例可见
+- [ ] T065 [P] [US4] `backend/safety/src/test/java/com/dianshi/safety/trip/TripPointRepositoryTest.java` 与 `backend/safety/src/test/java/com/dianshi/safety/trip/TripShareEndpointTest.java`：±2h 越界拒绝、非本人 403、家长越权读 403/404、开关联动首访打卡不再被误拒、Redis 开关跨实例可见（⏳ 待补跑：本机 Docker Desktop 引擎不可用，容器类用例无法执行；±2h/归属/越权语义已由 TripPointServiceTest 覆盖，真库用例待 Docker 恢复后补）
 - [X] T066 [P] [US4] 保留期接入：把 `trip_point` 坐标纳入既有 `safety_event` 90 天坐标清理任务（元数据保留），确认无新增删除通道；同步 `backend/platform-bootstrap/src/main/resources/db/domain/V17__safety_event.sql` 所在目录的清理任务注释与配置说明，并扩展对应单测
 
 ### 小程序：行程与求助
@@ -185,10 +185,10 @@
 
 - [x] T072 [P] `specs/002-mobile-app-spec/contracts/mobile-api.yaml`：新增认证 `/v1/auth/wechat/{login,bind}` 与 `/v1/account/wechat-binding`、订阅消息 `/v1/notify/subscriptions`、行程 `POST /v1/teacher/safety/trip-share`、`GET /v1/parent/lessons/{lessonNo}/trip`、`POST /v1/teacher/lessons/{lessonNo}/trip-points`、`POST /v1/teacher/lessons/{lessonNo}/checkin-manual`、（R1 通过后）`/v1/orders/{orderNo}/wechat-pay-params` 契约（**plan Phase 1 未完项**）；完成后用 `openapi-typescript` 生成 `miniprogram/src/api/types/` 并评估替换 T027 手写类型（✅ 契约已交付并通过 schema 自检：11 操作/唯一 operationId/2xx 齐全/$ref 可解析；`openapi-typescript` 生成待 miniprogram 工程（T001）就绪后执行）
 - [x] T073 [P] `specs/002-mobile-app-spec/quickstart.md`：运行与端到端验证指南（docker compose 中间件、IDE JBR 打包/启动、Taro 开发者工具 + 真机冒烟「登录绑定→建档→匹配→打卡→求助」、US1~US4 验收步骤与判定），并把「后端手工启动 / VSCode·Trae 任务」既有结论落进文档（✅ 已交付，含 M1~M7 验收场景、自动化验证、回滚顺序）
-- [ ] T074 [P] 兜底开关：服务端科目可见性 `subject_visibility`（`backend/catalog/...` 或 `backend/demand/...` 提供配置读取，`backend/ops/...` 提供运营开关端点，支持按地区/资质隐藏科目入口，**不改代码不发版**）接入 `frontend/src/modules/parent/demand/DemandFormPage.vue` 与 `miniprogram/src/pages/parent/demand-form.tsx` 的科目渲染（R2 被拒兜底）；同时接入 `dianshi.notify.enabled` 总开关
+- [X] T074 [P] 兜底开关：服务端科目可见性 `subject_visibility`（`backend/catalog/...` 或 `backend/demand/...` 提供配置读取，`backend/ops/...` 提供运营开关端点，支持按地区/资质隐藏科目入口，**不改代码不发版**）接入 `frontend/src/modules/parent/demand/DemandFormPage.vue` 与 `miniprogram/src/pages/parent/demand-form.tsx` 的科目渲染（R2 被拒兜底）；同时接入 `dianshi.notify.enabled` 总开关（✅ demand `subject_visibility` + `GET /v1/parent/subject-visibility`，ops `GET/PUT /v1/ops/subject-visibility` 写审计，经 bootstrap 端口适配；V27 建表；Web/小程序均按 `hiddenSubjects` 过滤，读取失败保持全量；`notify.enabled` 已在 `SubscribeMessageService.deliver` 前置判断）
 - [X] T075 渠道一致性回归：扩展 `backend/platform-api/src/test/java/com/dianshi/api/contract/` 断言同一账号 Web/移动端可见与可操作范围完全一致（FR-104/SC-102），并确认 `backend/platform-common/src/test/java/com/dianshi/arch/ModuleBoundaryTest.java` 对 `identity.wechat`、`ops.notify`、新增 `safety.trip` 依赖方向无违规（✅ 新增 `ChannelConsistencyContractTest` 4 用例：移动端契约路径不越角色前缀/不含 ops·internal、GUARDIAN/TEACHER/OPS 跨渠道判定一致、仅 `/v1/auth/wechat/` 匿名；`ModuleBoundaryTest` 5 条规则按包通配已覆盖新子包并通过）
 - [x] T076 [P] 老版本兼容策略文档：新增 `docs/mobile-compat.md`（灰度期缺失字段按默认值处理不崩溃、接口只加不改不删语义、小程序最低基础库版本），对应 spec Edge Cases 末条（✅ 已交付：接口演进四原则、缺失/未知字段默认值表、基础库 ≥3.5.5 与旧版降级、提测清单）
-- [ ] T077 [P] 性能与稳定性：主包 ≤2MB 分包校验、移动端首屏关键接口串行调用合并/缓存（目标 ≤1s）、崩溃/白屏率埋点上报与 ≤0.5% 会话告警（SC-107）
+- [X] T077 [P] 性能与稳定性：主包 ≤2MB 分包校验、移动端首屏关键接口串行调用合并/缓存（目标 ≤1s）、崩溃/白屏率埋点上报与 ≤0.5% 会话告警（SC-107）（✅ `scripts/check-package-size.mjs` + `npm run check:size`（实测主包 0.35MB/分包 0.18MB）；`core/cache.ts` 首屏档案列表 30s 缓存并在建档/退出登录时失效；`core/telemetry.ts` 采集 ERROR/UNHANDLED_REJECTION/RENDER_ERROR 并按会话上报（`DIANSHI_TELEMETRY_URL` 未配置时仅本地缓冲），`AppErrorBoundary` 兜底渲染错误不白屏；≤0.5% 告警阈值由运营看板按 sessionId 换算）
 - [x] T078 [P] 安全加固清单：确认 AppSecret/模板 ID 不入仓不入业务库（仅环境变量/配置中心）、`wechat_binding.phone_ref` 指向 `ds_pii.pii_person.person_ref` 且域库无手机号明文、绑定与换绑审计可查、`/internal/escrow/deposit-callback` 未被移动端路径绕过（✅ 核查通过：`app-secret`/模板 ID 全为 `${ENV:}` 空默认；V23 仅存 `phone_ref`+加盐 `phone_hash`；`WechatBindingGuard` 写 `WECHAT_BIND`/`WECHAT_UNBIND` 审计；小程序源码无 `/internal` 引用，回调仍由 `X-Escrow-Signature` 验签承担）
 - [x] T079 文档回写：`docs/design.md` 增补移动端接入章节（认证链路、行程补齐、消息触达）与端点清单、`specs/001-baseline-platform-spec/risks.md` 更新 R1/R2 状态（✅ `design.md` §8.2 + §9 保留期更新；`risks.md` 追加「五、002 移动端风险状态」R1 未通过/R2 待锁定 + M1~M7）
 - [ ] T080 运行 quickstart.md 全量校验（含后端 `clean package` 与契约测试集合）并记录结果
