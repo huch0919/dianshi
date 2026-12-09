@@ -28,7 +28,7 @@ public class OutboxSosNotifier implements SosNotifier {
 
     @Override
     public Notification notify(String sosNo, String lessonNo, Instant triggeredAt,
-                               double latitude, double longitude) {
+                               Double latitude, Double longitude) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("sosNo", sosNo);
         payload.put("lessonNo", lessonNo);

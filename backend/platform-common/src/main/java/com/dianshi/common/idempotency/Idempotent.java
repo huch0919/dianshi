@@ -19,6 +19,8 @@ public @interface Idempotent {
         ORDER,
         LESSON,
         SETTLE,
-        REFUND
+        REFUND,
+        /** 账号维度的写操作（002 移动端：微信绑定/解绑，避免重复开通账号）。 */
+        ACCOUNT
     }
 }

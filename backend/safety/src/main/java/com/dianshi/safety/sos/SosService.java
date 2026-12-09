@@ -50,6 +50,19 @@ public class SosService {
     }
 
     /**
+     * 触发求助（坐标可选，002 移动端 T069：家长/教师任一方一步可达）。
+     *
+     * <p>定位被拒绝时允许 latitude/longitude 为空，摘要如实说明「未提供定位坐标」，
+     * 事件仍立即入运营队列（FR-118/SC-105），不因缺定位阻断求助。</p>
+     */
+    public SosRecord triggerOptionalLocation(String lessonNo, Double latitude, Double longitude) {
+        String summary = latitude == null || longitude == null
+                ? "一键求助：触发方未提供定位坐标（可能未授权定位）"
+                : "一键求助：坐标已记录";
+        return doTrigger(lessonNo, latitude, longitude, Instant.now(), summary);
+    }
+
+    /**
      * 触发求助。
      *
      * @param lessonNo  课次业务编号
@@ -59,6 +72,11 @@ public class SosService {
      * @return 求助响应（含双通道通知结果）
      */
     public SosRecord trigger(String lessonNo, double latitude, double longitude, Instant now) {
+        return doTrigger(lessonNo, latitude, longitude, now, "一键求助：教师触发，坐标已记录");
+    }
+
+    private SosRecord doTrigger(String lessonNo, Double latitude, Double longitude,
+                                Instant now, String summary) {
         if (lessonNo == null || lessonNo.isBlank()) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "缺少课次编号");
         }
@@ -78,7 +96,7 @@ public class SosService {
                 lessonNo,
                 SafetyEvent.EventType.SOS,
                 SafetyEvent.Status.NOTIFIED,
-                "一键求助：教师触发，坐标已记录",
+                summary,
                 latitude,
                 longitude,
                 now));

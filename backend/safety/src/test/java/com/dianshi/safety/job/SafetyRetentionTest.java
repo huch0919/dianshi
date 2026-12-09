@@ -72,7 +72,8 @@ class SafetyRetentionTest {
         repository = new JdbcSafetyEventRepository(jdbcTemplate);
         auditListener = new SafetyAuditListener(new AuditLogWriter(jdbcTemplate), MAPPER);
         // 保留期 90 天（构造参数天数字面量，避免依赖 Spring 配置）
-        job = new RetentionJob(repository, auditListener, 90);
+        job = new RetentionJob(repository, new com.dianshi.safety.trip.TripPointRepository(jdbcTemplate),
+                auditListener, 90);
     }
 
     @BeforeEach

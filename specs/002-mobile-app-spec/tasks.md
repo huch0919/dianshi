@@ -72,12 +72,12 @@
 
 ### 后端：微信认证与自动开通（US1 前置，实现 FR-101/FR-102/FR-121）
 
-- [ ] T018 [US1] `backend/identity/src/main/java/com/dianshi/identity/wechat/WechatAuthService.java`：`login(code)` = openid → 查 ACTIVE 绑定 → 命中则 `JwtTokenService.issue(...)` 复用现有 JWT（plan 约束 1，`AuthInterceptor` 零改动）；未命中返回「需绑定手机号」态
-- [ ] T019 [US1] 在 `WechatAuthService.java` 实现 `bind(code, phoneCode)`，**FR-121（clarify Q1 已定）**：手机号命中既有家长账号 → 绑定该账号；命中教师账号 → 409 + 引导入驻（**MUST NOT 自动开通教师**）；**无任何账号 → 自动开通 GUARDIAN 账号**后绑定（走 `backend/identity/.../auth/AccountRepository.insert(...)`；`account.username` 为唯一键，自动开通 MUST 用非手机号明文的可生成编号，**MUST NOT** 复用 `AuthController.createDevAccount`）；同手机号已有家长账号 → 绑定而非重复开通。手机号明文 MUST NOT 入 `ds_domain`：经 `backend/identity/.../pii/PiiPersonRepository.encryptAndStore(...)` 写入 `ds_pii.pii_person` 后仅存 `wechat_binding.phone_ref`，`wechat_binding.phone_hash` 用加盐 SHA-256（反查账号：按 `phone_hash` 命中 ACTIVE 绑定 → 取 `phone_ref` → `loadDecrypted` 比对，或按 `account.username` 约定键直查，实现时二选一并写入代码注释）
-- [ ] T020 [US1] `backend/identity/src/main/java/com/dianshi/identity/wechat/WechatBindingGuard.java`：`wechat_binding.openid` 一微信一账号一角色约束、换绑（旧 UNBOUND + 新 ACTIVE 同事务）、`wechat_binding.phone_hash` 二次放号不一致 → 409 禁静默迁移（spec Edge Cases）；绑定/解绑/换绑写 `audit_log`（`action=WECHAT_BIND/WECHAT_UNBIND`）
-- [ ] T021 [US1] `backend/identity/src/main/java/com/dianshi/identity/wechat/WechatAuthController.java`：`POST /v1/auth/wechat/login`、`POST /v1/auth/wechat/bind`（两者在 `/v1/auth/` **公开前缀**下，登录前必须可达）；`GET /v1/account/wechat-binding`、`DELETE /v1/account/wechat-binding`（**MUST NOT** 放在 `/v1/auth/` 前缀下：该前缀被 `AuthInterceptor.isPublicPath` 直接放行、不会解析 JWT，也就拿不到当前账号；用 `/v1/account/` 前缀 = 需登录但不限定角色，`AuthPrincipal` 可用）。响应字段含 `bindingNo/accountId/role/newAccount`
-- [ ] T022 [P] [US1] `backend/identity/src/test/java/com/dianshi/identity/wechat/WechatAuthServiceTest.java`（假 `WechatApiClient`）：已绑定直登、未绑定授权手机号、FR-121 自动开通家长、教师命中不自动开通、绑定冲突 409、二次放号 409
-- [ ] T023 [P] [US1] `backend/identity/src/test/java/com/dianshi/identity/auth/DevTokenProductionDisabledTest.java`：证明 T015 生效——生产配置下 `/v1/auth/token` 不再匿名可用且不再自动建号
+- [X] T018 [US1] `backend/identity/src/main/java/com/dianshi/identity/wechat/WechatAuthService.java`：`login(code)` = openid → 查 ACTIVE 绑定 → 命中则 `JwtTokenService.issue(...)` 复用现有 JWT（plan 约束 1，`AuthInterceptor` 零改动）；未命中返回「需绑定手机号」态
+- [X] T019 [US1] 在 `WechatAuthService.java` 实现 `bind(code, phoneCode)`，**FR-121（clarify Q1 已定）**：手机号命中既有家长账号 → 绑定该账号；命中教师账号 → 409 + 引导入驻（**MUST NOT 自动开通教师**）；**无任何账号 → 自动开通 GUARDIAN 账号**后绑定（走 `backend/identity/.../auth/AccountRepository.insert(...)`；`account.username` 为唯一键，自动开通 MUST 用非手机号明文的可生成编号，**MUST NOT** 复用 `AuthController.createDevAccount`）；同手机号已有家长账号 → 绑定而非重复开通。手机号明文 MUST NOT 入 `ds_domain`：经 `backend/identity/.../pii/PiiPersonRepository.encryptAndStore(...)` 写入 `ds_pii.pii_person` 后仅存 `wechat_binding.phone_ref`，`wechat_binding.phone_hash` 用加盐 SHA-256（反查账号：按 `phone_hash` 命中 ACTIVE 绑定 → 取 `phone_ref` → `loadDecrypted` 比对，或按 `account.username` 约定键直查，实现时二选一并写入代码注释）
+- [X] T020 [US1] `backend/identity/src/main/java/com/dianshi/identity/wechat/WechatBindingGuard.java`：`wechat_binding.openid` 一微信一账号一角色约束、换绑（旧 UNBOUND + 新 ACTIVE 同事务）、`wechat_binding.phone_hash` 二次放号不一致 → 409 禁静默迁移（spec Edge Cases）；绑定/解绑/换绑写 `audit_log`（`action=WECHAT_BIND/WECHAT_UNBIND`）
+- [X] T021 [US1] `backend/identity/src/main/java/com/dianshi/identity/wechat/WechatAuthController.java`：`POST /v1/auth/wechat/login`、`POST /v1/auth/wechat/bind`（两者在 `/v1/auth/` **公开前缀**下，登录前必须可达）；`GET /v1/account/wechat-binding`、`DELETE /v1/account/wechat-binding`（**MUST NOT** 放在 `/v1/auth/` 前缀下：该前缀被 `AuthInterceptor.isPublicPath` 直接放行、不会解析 JWT，也就拿不到当前账号；用 `/v1/account/` 前缀 = 需登录但不限定角色，`AuthPrincipal` 可用）。响应字段含 `bindingNo/accountId/role/newAccount`
+- [X] T022 [P] [US1] `backend/identity/src/test/java/com/dianshi/identity/wechat/WechatAuthServiceTest.java`（假 `WechatApiClient`）：已绑定直登、未绑定授权手机号、FR-121 自动开通家长、教师命中不自动开通、绑定冲突 409、二次放号 409
+- [X] T023 [P] [US1] `backend/identity/src/test/java/com/dianshi/identity/auth/DevTokenProductionDisabledTest.java`：证明 T015 生效——生产配置下 `/v1/auth/token` 不再匿名可用且不再自动建号
 
 ### 小程序：通用与分流
 
@@ -110,7 +110,7 @@
 
 ### 契约测试与联调
 
-- [ ] T044 [P] [US1] `backend/platform-api/src/test/java/com/dianshi/api/contract/WechatAuthContractTest.java`：login/bind/unbinding 的状态码、错误码（409 绑定冲突与二次放号）、请求响应 schema 断言，纳入既有契约测试集合（运行方式与同目录 `BookingContractTest.java` 一致）
+- [X] T044 [P] [US1] `backend/platform-api/src/test/java/com/dianshi/api/contract/WechatAuthContractTest.java`：login/bind/unbinding 的状态码、错误码（409 绑定冲突与二次放号）、请求响应 schema 断言，纳入既有契约测试集合（运行方式与同目录 `BookingContractTest.java` 一致）
 - [ ] T045 [US1] 端到端联调：以新微信账号跑 US1-AC1~AC10（开发者工具 + 真机），逐页与 Web 家长端做数据一致性抽样比对（SC-102 覆盖建档/推荐/订单/收入四类页面），结果记入 `specs/002-mobile-app-spec/quickstart.md`
 
 **Checkpoint**: MVP——US1 家长链路可独立交付。**注意**：T035 的支付入口渲染 + T040~T043 的支付动作在 R1 通过前保持回退态，其余六个动作不受影响即可验收。
@@ -123,14 +123,14 @@
 
 **Independent Test**: 用一个**新微信账号**绑定教师（或命中未入驻教师被引导入驻）→ 提交入驻 →（运营 Web 审核）→ 排期 → 次日课到课打卡 → 标记完课 → 收入可见；打卡记录含定位与时间且进入既有 `safety_event` 留痕即通过。
 
-- [ ] T046 [P] [US2] `backend/catalog/src/main/java/com/dianshi/catalog/credential/CredentialController.java`：**新增资质材料上传端点** `POST /v1/teacher/credentials`（multipart，`@RequestParam type/certNo/issuedAt/expireAt` + `@RequestPart file`）；`CredentialService.upload(accountId, ...)` 已存在但**全仓无控制器暴露、无任何 multipart 端点**，本任务补齐 FR-110「现场拍照上传」的服务端入口，复用既有落盘 + `credential` 表写入 + `verify_status` 强前置，不改其核验口径（对齐既有 `CredentialServiceTest`）
+- [X] T046 [P] [US2] `backend/catalog/src/main/java/com/dianshi/catalog/credential/CredentialController.java`：**新增资质材料上传端点** `POST /v1/teacher/credentials`（multipart，`@RequestParam type/certNo/issuedAt/expireAt` + `@RequestPart file`）；`CredentialService.upload(accountId, ...)` 已存在但**全仓无控制器暴露、无任何 multipart 端点**，本任务补齐 FR-110「现场拍照上传」的服务端入口，复用既有落盘 + `credential` 表写入 + `verify_status` 强前置，不改其核验口径（对齐既有 `CredentialServiceTest`）
 - [ ] T047 [P] [US2] `miniprogram/src/pages/teacher/home.tsx`：今日课次 + 待办（待打卡/待完课）+ 审核状态卡片（未入驻时与 Web「尚未完成入驻」卡片同语义，US2-AC1）
 - [ ] T048 [P] [US2] `miniprogram/src/pages/teacher/onboarding.tsx`：资质材料**现场拍照上传**（`Taro.chooseImage` + `Taro.uploadFile` → T046 的 `POST /v1/teacher/credentials`）+ 提交入驻（`POST /v1/teacher/applications`，`certificates` 数组含 type/certNo/issuedAt/expireAt，核验口径与 Web 一致）+ 审核进度查询；`verify_status ≠ APPROVED` 前不出现可接单入口（FR-110）
 - [ ] T049 [P] [US2] `miniprogram/src/pages/teacher/schedule.tsx`：可约时段/单价/授课方式维护（`PUT /v1/teacher/profile`，请求体即 `ProfileUpdateCommand`：`availability[{dayOfWeek,startTime,endTime}]/unitPrice/onlineEnabled/radiusM/styleTags`；无独立 availability 端点），保存即进既有同步链路（含搜索索引更新，FR-111）；复用件对齐 `miniprogram/src/components/TimeSlotPicker.tsx`
 - [ ] T050 [P] [US2] `miniprogram/src/core/location.ts`：WGS-84 定位 + 授权失败/用户拒绝的降级封装（返回 `null` 而非抛错，供 US2 打卡与 US4 行程共用）
 - [ ] T051 [US2] `miniprogram/src/pages/teacher/checkin.tsx`：到课打卡（定位+时间+课次，写既有 `safety_event`）；距离超范围给出**明确提示**而非静默通过；拒绝授权定位时改为「手动确认到课」并**显式标记无定位来源**（FR-112/US2-AC4，后端手动端点由 T063 提供）；复用件 `miniprogram/src/components/CheckinPanel.tsx`
 - [ ] T052 [P] [US2] `miniprogram/src/pages/teacher/lessons.tsx`（标记完课 → 进入家长确认流程，确认权仍在家长，US2-AC5）与 `miniprogram/src/pages/teacher/earnings.tsx`（收入与结算状态**与 Web 完全同源**，`GET /v1/teacher/earnings`；**MUST NOT** 展示或计算基线之外任何费用项，FR-113）
-- [ ] T053 [US2] `backend/platform-api/src/main/java/com/dianshi/api/security/OwnershipInterceptor.java`：按需登记 `/v1/teacher/**` 课次与打卡归属校验（若既有拦截器已覆盖则仅补断言，不重复实现），防止跨教师打卡
+- [X] T053 [US2] `backend/platform-api/src/main/java/com/dianshi/api/security/OwnershipInterceptor.java`：按需登记 `/v1/teacher/**` 课次与打卡归属校验（若既有拦截器已覆盖则仅补断言，不重复实现），防止跨教师打卡
 
 **Checkpoint**: US1 + US2 各自独立可测；教师链路不依赖家长移动端。
 
@@ -142,13 +142,13 @@
 
 **Independent Test**: 完成一次试课预约 → 订阅「开课提醒」→ 在设定时间收到**一条且仅一条**服务通知；未订阅用户在页面内仍可完整获知同一状态（消息是增强不是唯一通道，FR-115）。
 
-- [ ] T054 [US3] `backend/ops/src/main/java/com/dianshi/ops/notify/SubscribeMessageService.java`：票据核销（`subscribe_grant.status` 条件更新，0 行即视为已消费）+ SETNX 去重（键 `notify:{eventType}:{accountNo}:{bizRef}`，FR-116）+ 下发失败置 FAILED 且**只记日志、不回滚业务**（FR-115/AC3）+ 7 天过期置 EXPIRED
-- [ ] T055 [US3] `backend/ops/src/main/java/com/dianshi/ops/notify/NotifyController.java`：`POST /v1/notify/subscriptions`（登记一次性订阅票据，写入 `subscribe_grant` 全字段）、`GET /v1/notify/subscriptions`（本人票据/发送记录，供应用内兜底查看 FR-115）；模板 ID 由服务端按 `event_type` 解析，客户端 MUST NOT 传模板 ID
+- [X] T054 [US3] `backend/ops/src/main/java/com/dianshi/ops/notify/SubscribeMessageService.java`：票据核销（`subscribe_grant.status` 条件更新，0 行即视为已消费）+ SETNX 去重（键 `notify:{eventType}:{accountNo}:{bizRef}`，FR-116）+ 下发失败置 FAILED 且**只记日志、不回滚业务**（FR-115/AC3）+ 7 天过期置 EXPIRED
+- [X] T055 [US3] `backend/ops/src/main/java/com/dianshi/ops/notify/NotifyController.java`：`POST /v1/notify/subscriptions`（登记一次性订阅票据，写入 `subscribe_grant` 全字段）、`GET /v1/notify/subscriptions`（本人票据/发送记录，供应用内兜底查看 FR-115）；模板 ID 由服务端按 `event_type` 解析，客户端 MUST NOT 传模板 ID
 - [ ] T056 [P] [US3] `miniprogram/src/core/subscribe.ts`：在关键动作成功后引导一次性订阅（试课成功、发起匹配、购课成功、提交求助、完课待确认）；拒绝订阅时一切照常、无功能缺失；封装微信「已拒绝仍调用」的抑制处理
 - [ ] T057 [P] [US3] `miniprogram/src/pages/common/notifications.tsx`：订阅记录/授权入口/应用内状态兜底查看（保证消息非唯一通道，FR-115）
 - [ ] T058 [US3] 事件接入：在既有课次/试课/审核/退款/纠纷链路挂 Outbox 发布点（**候选位置，实现前先确认各模块既有 Outbox 发布现状，能复用不新建**）：`backend/booking/...` 试课成功与待确认消课、`backend/catalog/.../verify/` 审核结果、`backend/settlement/...` 退款进展；事件类型白名单 `subscribe_grant.event_type` = LESSON_REMINDER / CONFIRM_LESSON_NUDGE / VERIFY_RESULT / REFUND_PROGRESS
-- [ ] T059 [P] [US3] `backend/ops/src/test/java/com/dianshi/ops/notify/SubscribeMessageServiceTest.java`（假 `WxTemplateClient`）：同事件同接收人仅一条、未订阅不报错、下发失败不影响业务推进
-- [ ] T060 [P] [US3] `backend/platform-api/src/test/java/com/dianshi/api/contract/NotifyContractTest.java`：订阅登记/记录查询端点的 schema 与错误码断言
+- [X] T059 [P] [US3] `backend/ops/src/test/java/com/dianshi/ops/notify/SubscribeMessageServiceTest.java`（假 `WxTemplateClient`）：同事件同接收人仅一条、未订阅不报错、下发失败不影响业务推进
+- [X] T060 [P] [US3] `backend/platform-api/src/test/java/com/dianshi/api/contract/NotifyContractTest.java`：订阅登记/记录查询端点的 schema 与错误码断言
 
 **Checkpoint**: US1/US2/US3 均可独立运行；消息缺失不影响任何交易与履约链路。
 
@@ -162,12 +162,12 @@
 
 ### 后端：位置点 + 读端点 + 手动打卡
 
-- [ ] T061 [P] [US4] `backend/safety/src/main/java/com/dianshi/safety/trip/TripPoint.java` + `TripPointRepository.java`（`trip_point` 数据访问；`trip_point.recorded_at` MUST 落在课次预约时段 ±2h 内，越界拒绝，防批量回填历史轨迹，data-model §2）
-- [ ] T062 [US4] `backend/safety/src/main/java/com/dianshi/safety/trip/TripPointService.java`：教师本人归属校验（非本人课次 403）、`trip_point.point_type` 枚举白名单、`trip_point.source` 取值 DEVICE/MANUAL_CONFIRM、读取最小暴露（仅该课次所属学生的监护人与运营可读，FR-117/FR-119）
-- [ ] T063 [US4] `backend/safety/src/main/java/com/dianshi/safety/trip/CheckinService.java`：新增 `manualCheckIn(lessonNo)` → 写 `safety_event(event_type=CHECKIN, latitude=NULL, longitude=NULL, summary='手动确认到课（无定位来源）…')`；**保留既有坐标非空 + 半径校验语义不削弱**，新增 `backend/safety/src/main/java/com/dianshi/safety/web/SafetyController.java` 端点 `POST /v1/teacher/lessons/{lessonNo}/checkin-manual`（US2-AC4/FR-112）
-- [ ] T064 [US4] `backend/safety/src/main/java/com/dianshi/safety/web/TripController.java`：`POST /v1/teacher/safety/trip-share`（body `{lessonNo, enabled}`，写 `trip:share:{lessonNo}`，返回 `{lessonNo, tripShared, etaMinutes}`；**路径与响应必须对齐 `frontend/src/shared/api/teacherApi.ts` 的 `setTripShare` 既有约定**，Web 教师安全中心页已在调用、当前后端 404；`TripShareRegistry.setEnabled` 全仓无调用方 → 开关永为 false → 首访打卡被 409 拒，本任务同时偿还这两个缺口）+ `GET /v1/parent/lessons/{lessonNo}/trip`（返回 `{lessonNo, tripShared, etaMinutes, lastPoint, updatedAt}`，字段**必须**对齐 `frontend/src/shared/api/parentApi.ts` 既有 `TripStatus`）+ `POST /v1/teacher/lessons/{lessonNo}/trip-points`
+- [X] T061 [P] [US4] `backend/safety/src/main/java/com/dianshi/safety/trip/TripPoint.java` + `TripPointRepository.java`（`trip_point` 数据访问；`trip_point.recorded_at` MUST 落在课次预约时段 ±2h 内，越界拒绝，防批量回填历史轨迹，data-model §2）
+- [X] T062 [US4] `backend/safety/src/main/java/com/dianshi/safety/trip/TripPointService.java`：教师本人归属校验（非本人课次 403）、`trip_point.point_type` 枚举白名单、`trip_point.source` 取值 DEVICE/MANUAL_CONFIRM、读取最小暴露（仅该课次所属学生的监护人与运营可读，FR-117/FR-119）
+- [X] T063 [US4] `backend/safety/src/main/java/com/dianshi/safety/trip/CheckinService.java`：新增 `manualCheckIn(lessonNo)` → 写 `safety_event(event_type=CHECKIN, latitude=NULL, longitude=NULL, summary='手动确认到课（无定位来源）…')`；**保留既有坐标非空 + 半径校验语义不削弱**，新增 `backend/safety/src/main/java/com/dianshi/safety/web/SafetyController.java` 端点 `POST /v1/teacher/lessons/{lessonNo}/checkin-manual`（US2-AC4/FR-112）
+- [X] T064 [US4] `backend/safety/src/main/java/com/dianshi/safety/web/TripController.java`：`POST /v1/teacher/safety/trip-share`（body `{lessonNo, enabled}`，写 `trip:share:{lessonNo}`，返回 `{lessonNo, tripShared, etaMinutes}`；**路径与响应必须对齐 `frontend/src/shared/api/teacherApi.ts` 的 `setTripShare` 既有约定**，Web 教师安全中心页已在调用、当前后端 404；`TripShareRegistry.setEnabled` 全仓无调用方 → 开关永为 false → 首访打卡被 409 拒，本任务同时偿还这两个缺口）+ `GET /v1/parent/lessons/{lessonNo}/trip`（返回 `{lessonNo, tripShared, etaMinutes, lastPoint, updatedAt}`，字段**必须**对齐 `frontend/src/shared/api/parentApi.ts` 既有 `TripStatus`）+ `POST /v1/teacher/lessons/{lessonNo}/trip-points`
 - [ ] T065 [P] [US4] `backend/safety/src/test/java/com/dianshi/safety/trip/TripPointRepositoryTest.java` 与 `backend/safety/src/test/java/com/dianshi/safety/trip/TripShareEndpointTest.java`：±2h 越界拒绝、非本人 403、家长越权读 403/404、开关联动首访打卡不再被误拒、Redis 开关跨实例可见
-- [ ] T066 [P] [US4] 保留期接入：把 `trip_point` 坐标纳入既有 `safety_event` 90 天坐标清理任务（元数据保留），确认无新增删除通道；同步 `backend/platform-bootstrap/src/main/resources/db/domain/V17__safety_event.sql` 所在目录的清理任务注释与配置说明，并扩展对应单测
+- [X] T066 [P] [US4] 保留期接入：把 `trip_point` 坐标纳入既有 `safety_event` 90 天坐标清理任务（元数据保留），确认无新增删除通道；同步 `backend/platform-bootstrap/src/main/resources/db/domain/V17__safety_event.sql` 所在目录的清理任务注释与配置说明，并扩展对应单测
 
 ### 小程序：行程与求助
 

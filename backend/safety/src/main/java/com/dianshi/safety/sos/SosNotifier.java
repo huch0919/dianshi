@@ -10,8 +10,8 @@ import java.time.Instant;
  */
 public interface SosNotifier {
 
-    /** 同时向家长端与运营端发出求助通知，返回各通道是否成功。 */
-    Notification notify(String sosNo, String lessonNo, Instant triggeredAt, double latitude, double longitude);
+    /** 同时向家长端与运营端发出求助通知，返回各通道是否成功；坐标可为 null（未授权定位）。 */
+    Notification notify(String sosNo, String lessonNo, Instant triggeredAt, Double latitude, Double longitude);
 
     /** 双通道结果。 */
     record Notification(boolean guardian, boolean ops) {

@@ -26,6 +26,8 @@ class CheckinServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-10T18:00:00Z");
     private static final double TEACHER_LAT = 39.9042;
     private static final double TEACHER_LON = 116.4074;
+    private static final long TEACHER_ACCOUNT_ID = 100L;
+    private static final long GUARDIAN_ACCOUNT_ID = 200L;
 
     private InMemorySafetyEventRepository repository;
     private boolean tripSharingEnabled;
@@ -38,7 +40,9 @@ class CheckinServiceTest {
         TripSharePort tripSharePort = lessonNo -> tripSharingEnabled;
         TeacherLocationPort locationPort = lessonNo -> Optional.of(
                 new TeacherLocationPort.TeacherLocation(TEACHER_LAT, TEACHER_LON, 1000));
-        service = new CheckinService(tripSharePort, locationPort, repository);
+        LessonAccessPort lessonAccessPort = lessonNo -> Optional.of(new LessonAccessPort.LessonAccess(
+                TEACHER_ACCOUNT_ID, GUARDIAN_ACCOUNT_ID, NOW.minusSeconds(3600), NOW.plusSeconds(3600)));
+        service = new CheckinService(tripSharePort, locationPort, repository, lessonAccessPort);
     }
 
     @Test
@@ -88,6 +92,30 @@ class CheckinServiceTest {
                     assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT);
                     assertThat(e.getMessage()).contains("超出授课半径");
                 });
+        assertThat(repository.events).isEmpty();
+    }
+
+    @Test
+    @DisplayName("手动确认到课（无定位来源）→ 落 CHECKIN 且坐标为 null、摘要标明手动")
+    void manualCheckInRecordsWithoutCoordinates() {
+        ManualCheckinResult result = service.manualCheckIn(LESSON_NO, TEACHER_ACCOUNT_ID);
+
+        assertThat(result.source()).isEqualTo("MANUAL_CONFIRM");
+        assertThat(result.located()).isFalse();
+        assertThat(result.checkinNo()).startsWith("CK");
+        assertThat(repository.events).hasSize(1);
+        SafetyEvent saved = repository.events.get(0);
+        assertThat(saved.eventType()).isEqualTo(SafetyEvent.EventType.CHECKIN);
+        assertThat(saved.coordinatesPurged()).isTrue();
+        assertThat(saved.summary()).contains("手动确认到课（无定位来源）");
+    }
+
+    @Test
+    @DisplayName("手动确认到课：非本人课次 403，不落记录")
+    void manualCheckInRejectsOtherTeacher() {
+        assertThatThrownBy(() -> service.manualCheckIn(LESSON_NO, 999L))
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.errorCode()).isEqualTo(ErrorCode.FORBIDDEN));
         assertThat(repository.events).isEmpty();
     }
 

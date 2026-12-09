@@ -94,7 +94,7 @@ class SosServiceTest {
 
         @Override
         public Notification notify(String sosNo, String lessonNo, Instant triggeredAt,
-                                   double latitude, double longitude) {
+                                   Double latitude, Double longitude) {
             invocations++;
             return new Notification(true, true);
         }
