@@ -66,11 +66,12 @@ curl.exe -s http://localhost:8080/actuator/health
 ```powershell
 cd miniprogram
 npm install
-$env:WECHAT_APPID = '<你的测试 AppID>'
+$env:DIANSHI_WECHAT_APPID = 'wxe60862877a0173ae'   # 或写入被 .gitignore 忽略的 .env
 npm run dev:weapp          # Taro 监听构建，产出 dist/
 ```
 
-用「微信开发者工具」导入 `miniprogram/dist`（项目路径选 dist，AppID 填同一个）。
+用「微信开发者工具」导入 `miniprogram/dist`（项目路径选 dist，AppID 填同一个；
+构建时已注入 `dist/project.config.json` 的 `appid`，无需手工改）。
 后端地址通过 `miniprogram/.env`（或构建配置）指向 `http://localhost:8080`，开发者工具需在
 「详情-本地设置」勾选「不校验合法域名」（真机则需 HTTPS 备案域名）。
 
@@ -167,8 +168,16 @@ npm run dev:weapp          # Taro 监听构建，产出 dist/
 #### M8.1 前置准备
 
 - [ ] 微信公众平台配置 request/uploadFile 合法域名（HTTPS），或开发者工具勾选「不校验合法域名」
-- [ ] 后端以 `DIANSHI_WECHAT_APP_ID/SECRET` 启动，`dianshi.wechat.pay.enabled=false`
-- [ ] `miniprogram/.env` 填 `DIANSHI_API_BASE`（真机必须是手机可访问的 HTTPS 地址）
+- [ ] 后端以 `DIANSHI_WECHAT_APP_ID/SECRET` 启动，`dianshi.wechat.pay.enabled=false`（AppSecret 只走环境变量，禁止入仓）
+
+  ```powershell
+  $env:DIANSHI_WECHAT_APP_ID = 'wxe60862877a0173ae'
+  $env:DIANSHI_WECHAT_APP_SECRET = '<AppSecret>'
+  $env:DIANSHI_WECHAT_PAY_ENABLED = 'false'
+  $env:MQ_ENABLED = 'true'
+  & "$env:JAVA_HOME\bin\java.exe" -jar backend\platform-bootstrap\target\platform-bootstrap-0.1.0-SNAPSHOT.jar
+  ```
+- [ ] `miniprogram/.env` 填 `DIANSHI_WECHAT_APPID=wxe60862877a0173ae` 与 `DIANSHI_API_BASE`（真机必须是手机可访问的 HTTPS 地址）；`npm run dev:weapp` 后确认 `dist/project.config.json` 的 `appid` 已注入
 - [ ] 准备三类账号：全新微信（家长自动开通）、已成家长账号、教师账号
 - [ ] 准备运营 Web 端登录，用于审核/查看求助事件
 
