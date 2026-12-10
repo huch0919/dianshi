@@ -103,6 +103,10 @@
 
 ### 微信支付入账（R1 闸门 · US1-AC8，**验证通过前不得合入**）
 
+> **当前状态（2026-12-09）**：R1 未通过，T040~T043 均未实现、未合入；`dianshi.wechat.pay.enabled`
+> 默认 `false`，小程序下单页支付入口置灰并提示网页端/客服回退路径，`/v1/orders/{orderNo}/wechat-pay-params`
+> 不注册。待 R1 验证通过（clarity Q2 回退方式定论）后再按 T040→T043 顺序实现。
+
 - [ ] T040 [US1] **[R1 闸门]** `backend/settlement/src/main/java/com/dianshi/settlement/escrow/WechatEscrowCollectService.java`：向**托管方**发起微信支付代收下单并取得小程序支付参数；复用 `EscrowDepositClient`/`EscrowCallbackController` 既有 DEPOSIT 回调语义，`OrderService.markEscrowDeposited` 状态机**零改动**，**MUST NOT** 引入平台商户号收款路径（宪法 II）（⛔ 按 R1 合入闸门保留未合入：微信支付入托管通道验证通过前不实现/不合入，`dianshi.wechat.pay.enabled` 默认 false）
 - [ ] T041 [US1] **[R1 闸门]** `backend/booking/src/main/java/com/dianshi/booking/web/OrderController.java`：新增 `POST /v1/orders/{orderNo}/wechat-pay-params`（**不改** `POST /v1/orders` 建单语义），受 `dianshi.wechat.pay.enabled` 开关保护（配合 T042 的注册方式）
 - [ ] T042 [US1] **[R1 闸门]** `backend/platform-bootstrap/src/main/java/com/dianshi/bootstrap/config/WechatPayConfig.java`：T040/T041 bean 的 `@ConditionalOnProperty("dianshi.wechat.pay.enabled", havingValue="true")` 注册；默认 false 时类不加载，确保未验证代码不进运行路径（回退具体方式待 R1/clarify Q2 结论，**不得预先写死**）
