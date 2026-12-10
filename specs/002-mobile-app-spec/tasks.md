@@ -111,7 +111,7 @@
 ### 契约测试与联调
 
 - [X] T044 [P] [US1] `backend/platform-api/src/test/java/com/dianshi/api/contract/WechatAuthContractTest.java`：login/bind/unbinding 的状态码、错误码（409 绑定冲突与二次放号）、请求响应 schema 断言，纳入既有契约测试集合（运行方式与同目录 `BookingContractTest.java` 一致）
-- [ ] T045 [US1] 端到端联调：以新微信账号跑 US1-AC1~AC10（开发者工具 + 真机），逐页与 Web 家长端做数据一致性抽样比对（SC-102 覆盖建档/推荐/订单/收入四类页面），结果记入 `specs/002-mobile-app-spec/quickstart.md`（⏳ 待真机：需微信 AppID 与开发者工具登录；自动化可覆盖部分已由契约测试与 lint/tsc/build 兜底，联调步骤见 quickstart 第 5 节）
+- [ ] T045 [US1] 端到端联调：以新微信账号跑 US1-AC1~AC10（开发者工具 + 真机），逐页与 Web 家长端做数据一致性抽样比对（SC-102 覆盖建档/推荐/订单/收入四类页面），结果记入 `specs/002-mobile-app-spec/quickstart.md`（⏳ 待真机执行：M8.1~M8.3 前置准备/逐项勾选/记录表已在 quickstart 就绪，由发布者按清单回填；支付入口仅验证置灰与回退提示，M4 不执行）
 
 **Checkpoint**: MVP——US1 家长链路可独立交付。**注意**：T035 的支付入口渲染 + T040~T043 的支付动作在 R1 通过前保持回退态，其余六个动作不受影响即可验收。
 
