@@ -24,6 +24,8 @@ public enum ErrorCode {
     CREDIT_ITEM_NOT_ALLOWED(42203, 422, "积分兑换权益类型不在白名单"),
     CREDIT_INSUFFICIENT(40905, 409, "可用积分不足"),
     CREDIT_ITEM_ACTIVE(40906, 409, "同类权益生效期内已兑换"),
+    // 002 移动端 R1 闸门：微信支付入托管通道关闭/未配置时返回 503
+    SERVICE_UNAVAILABLE(50300, 503, "服务暂不可用"),
     INTERNAL_ERROR(50000, 500, "服务内部错误");
 
     private final int code;

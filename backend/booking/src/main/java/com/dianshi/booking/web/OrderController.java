@@ -8,15 +8,18 @@ import com.dianshi.booking.app.OrderService;
 import com.dianshi.booking.app.OrderView;
 import com.dianshi.booking.app.RefundView;
 import com.dianshi.booking.app.SwitchTeacherService;
+import com.dianshi.booking.statemachine.OrderStates;
 import com.dianshi.common.audit.AuditContext;
 import com.dianshi.common.error.ApiResult;
 import com.dianshi.common.error.BusinessException;
 import com.dianshi.common.error.ErrorCode;
+import com.dianshi.settlement.port.SettlementPort;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -34,15 +37,18 @@ public class OrderController {
     private final LessonConfirmService lessonConfirmService;
     private final OrderRefundService orderRefundService;
     private final SwitchTeacherService switchTeacherService;
+    private final SettlementPort settlementPort;
 
     public OrderController(OrderService orderService,
                            LessonConfirmService lessonConfirmService,
                            OrderRefundService orderRefundService,
-                           SwitchTeacherService switchTeacherService) {
+                           SwitchTeacherService switchTeacherService,
+                           SettlementPort settlementPort) {
         this.orderService = orderService;
         this.lessonConfirmService = lessonConfirmService;
         this.orderRefundService = orderRefundService;
         this.switchTeacherService = switchTeacherService;
+        this.settlementPort = settlementPort;
     }
 
     /** 购买课时包，资金进入第三方托管（契约 POST /v1/orders，201）。 */
@@ -100,6 +106,29 @@ public class OrderController {
             @RequestBody SwitchTeacherCommand command) {
         return ApiResult.ok(switchTeacherService.switchTeacher(
                 orderNo, command.reasonCode(), currentAccountId()));
+    }
+
+    /**
+     * 取得微信支付入托管参数（002 移动端 T041，R1 闸门）。
+     *
+     * <p>仅 CREATED 订单可发起；支付参数由托管方代收下单返回，资金不过平台账户，
+     * 支付结果只由托管方回调推进（本端点不改订单状态）。
+     * 闸门关闭时由 settlement 端口返回 503，与契约一致。</p>
+     */
+    @PostMapping("/{orderNo}/wechat-pay-params")
+    public ApiResult<SettlementPort.WechatPayParams> wechatPayParams(
+            @PathVariable String orderNo,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        long accountId = currentAccountId();
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "缺少 Idempotency-Key 请求头");
+        }
+        OrderView order = orderService.getOrder(orderNo, accountId);
+        if (!OrderStates.CREATED.name().equals(order.status())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "订单状态不允许发起支付（非 CREATED）");
+        }
+        return ApiResult.ok(settlementPort.requestWechatPayParams(
+                orderNo, order.totalAmount(), accountId, idempotencyKey));
     }
 
     private long currentAccountId() {

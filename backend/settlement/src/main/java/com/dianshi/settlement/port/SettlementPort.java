@@ -44,6 +44,33 @@ public interface SettlementPort {
      */
     java.util.List<EarningLine> listEarnings(java.util.Collection<String> orderNos);
 
+    /**
+     * 发起微信支付入托管代收（002 移动端 T040/T041，R1 闸门）。
+     *
+     * <p>由 settlement 解析付款人 openid 并调用托管方代收下单，返回小程序 requestPayment 参数；
+     * 支付结果只由托管方回调推进（既有 DEPOSIT 链路），本方法不改订单状态。
+     * 闸门关闭（{@code dianshi.wechat.pay-enabled=false}）时抛 503。</p>
+     *
+     * @param payerAccountId 当前登录家长账号（用于反查 ACTIVE 微信绑定）
+     */
+    WechatPayParams requestWechatPayParams(String orderNo, long expectedAmountCents,
+                                           long payerAccountId, String idempotencyKey);
+
+    /**
+     * 小程序 requestPayment 参数（契约 WechatPayParams）。
+     *
+     * <p>{@code package} 是 Java 关键字，字段用 {@code packageValue} 承载，
+     * 通过 {@link com.fasterxml.jackson.annotation.JsonProperty} 保证对外 JSON 键名仍为 {@code package}。</p>
+     */
+    record WechatPayParams(String orderNo,
+                           String timeStamp,
+                           String nonceStr,
+                           @com.fasterxml.jackson.annotation.JsonProperty("package") String packageValue,
+                           String signType,
+                           String paySign,
+                           String escrowTxnNo) {
+    }
+
     /** 台账收入行：gross = 课时金额，platformFee = 服务费，net = 教师到手（均为分）。 */
     record EarningLine(String ledgerNo,
                        String orderNo,

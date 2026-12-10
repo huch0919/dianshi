@@ -9,10 +9,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
+import com.dianshi.common.error.BusinessException;
+import com.dianshi.common.error.ErrorCode;
 import com.dianshi.settlement.audit.SettlementAuditListener;
 import com.dianshi.settlement.escrow.EscrowService;
+import com.dianshi.settlement.escrow.WechatEscrowCollectService;
 import com.dianshi.settlement.ledger.LedgerEntry;
 import com.dianshi.settlement.ledger.LedgerRepository;
 import com.dianshi.settlement.refund.PartialRefundService;
@@ -31,17 +35,21 @@ public class SettlementPortImpl implements SettlementPort {
     private final PartialRefundService partialRefundService;
     private final LedgerRepository ledgerRepository;
     private final SettlementAuditListener auditListener;
+    /** R1 闸门：仅在 dianshi.wechat.pay-enabled=true 时存在；缺失即返回 503 */
+    private final ObjectProvider<WechatEscrowCollectService> wechatEscrowCollect;
 
     public SettlementPortImpl(EscrowService escrowService,
                               TrialRefundService trialRefundService,
                               PartialRefundService partialRefundService,
                               LedgerRepository ledgerRepository,
-                              SettlementAuditListener auditListener) {
+                              SettlementAuditListener auditListener,
+                              ObjectProvider<WechatEscrowCollectService> wechatEscrowCollect) {
         this.escrowService = escrowService;
         this.trialRefundService = trialRefundService;
         this.partialRefundService = partialRefundService;
         this.ledgerRepository = ledgerRepository;
         this.auditListener = auditListener;
+        this.wechatEscrowCollect = wechatEscrowCollect;
     }
 
     @Override
@@ -63,6 +71,17 @@ public class SettlementPortImpl implements SettlementPort {
                 partialRefundService.applyPartialRefund(orderNo, amountCents, reasonCode);
         auditListener.refundAccepted(ticket.refundNo(), orderNo, ticket.amount(), ticket.status());
         return new RefundTicket(ticket.refundNo(), ticket.amount(), ticket.status());
+    }
+
+    @Override
+    public WechatPayParams requestWechatPayParams(String orderNo, long expectedAmountCents,
+                                                  long payerAccountId, String idempotencyKey) {
+        WechatEscrowCollectService collect = wechatEscrowCollect.getIfAvailable();
+        if (collect == null) {
+            throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,
+                    "微信支付入托管通道未启用（R1 闸门关闭）");
+        }
+        return collect.collect(orderNo, expectedAmountCents, payerAccountId, idempotencyKey);
     }
 
     /**
