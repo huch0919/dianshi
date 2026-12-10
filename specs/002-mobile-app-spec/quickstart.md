@@ -268,4 +268,7 @@ cd miniprogram; npm run test
 `JdbcCreditLedgerRepositoryTest`、`IdempotencyConcurrencyTest`、`SettlementAuditListenerTest`、`DailyReconcileJobTest`、
 `EscrowAccountRepositoryTest`、`EscrowCallbackTest`、`PartialRefundServiceTest`、`RefundRetrySchedulerTest`、`TrialRefundServiceTest`。
 
+补充（2026-12-10，Docker 恢复后）：T065 的 `TripPointRepositoryTest`（MySQL 8.0.36 + Flyway，8 用例）与
+`TripShareEndpointTest`（redis:7-alpine + MockMvc，5 用例）已补跑通过，13/13 无失败。
+
 未执行项：T045 真机联调（需微信 AppID 与真机）、T040~T043（R1 闸门，微信支付验证通过前不合入）。
