@@ -318,7 +318,7 @@ sequenceDiagram
 | GET | `/v1/parent/lessons/{lessonNo}/trip` | 家长查看行程（仅本课次监护人） |
 | POST | `/v1/teacher/lessons/{lessonNo}/checkin-manual` | 无定位手动确认到课（显式无坐标） |
 | POST | `/v1/parent/safety/sos` | 家长一键求助（坐标可空，教师路径沿用 `/v1/teacher/safety/sos`） |
-| POST | `/v1/orders/{orderNo}/wechat-pay-params` | 微信支付参数（R1 闸门，默认不注册） |
+| POST | `/v1/orders/{orderNo}/wechat-pay-params` | 微信支付参数（R1 闸门：默认 503，代收 bean 不加载） |
 
 行程与安全（US4）：
 

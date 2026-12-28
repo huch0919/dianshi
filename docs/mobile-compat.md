@@ -56,7 +56,7 @@
 
 - 同一账号在 Web 与小程序可见/可操作范围完全一致（FR-104/SC-102）；
 - 移动端不新增、不放宽业务规则：时段冲突、试课优惠唯一、退款比例、费率区间等一律由服务端判定；
-- 支付入口在小程序按 `dianshi.wechat.pay.enabled` 渲染，关闭时置灰并给出既有 Web 回退路径
+- 支付入口在小程序按 `dianshi.wechat.pay-enabled`（YAML 键，环境变量 `DIANSHI_WECHAT_PAY_ENABLED`）渲染，关闭时置灰并给出既有 Web 回退路径
   （R1 闸门，见 `research.md` R1）。
 
 ## 5. 变更检查清单（提测前自查）

@@ -114,7 +114,9 @@ npm run dev:weapp          # Taro 监听构建，产出 dist/
 
 ### M4 微信支付入托管（US1-AC8、R1 闸门）
 
-> 本场景**仅在 R1 验证通过、`dianshi.wechat.pay.enabled=true` 时执行**。默认开关关闭，端点不注册。
+> 本场景**仅在 R1 验证通过、`dianshi.wechat.pay-enabled=true` 时执行**。默认开关关闭：
+> 端点已注册但返回 `503`（`WechatPayConfig` 不加载，代收 bean 不存在），小程序支付页置灰。
+> 当前代收客户端为桩实现（直接 503），拿到托管方接口文档与沙箱后替换为真实实现。
 
 1. 订单页发起 → `POST /v1/orders/{orderNo}/wechat-pay-params`。
 2. 小程序 `Taro.requestPayment` 拉起支付（沙箱）。
@@ -168,7 +170,7 @@ npm run dev:weapp          # Taro 监听构建，产出 dist/
 #### M8.1 前置准备
 
 - [X] 微信公众平台配置 request/uploadFile 合法域名（HTTPS），或开发者工具勾选「不校验合法域名」
-- [X] 后端以 `DIANSHI_WECHAT_APP_ID/SECRET` 启动，`dianshi.wechat.pay.enabled=false`（AppSecret 只走环境变量，禁止入仓）
+- [X] 后端以 `DIANSHI_WECHAT_APP_ID/SECRET` 启动，`dianshi.wechat.pay-enabled=false`（AppSecret 只走环境变量，禁止入仓）
 
   ```powershell
   $env:DIANSHI_WECHAT_APP_ID = 'wxe60862877a0173ae'
@@ -225,7 +227,7 @@ cd miniprogram; npm run test
 ```
 
 **通过标准**：模块边界 0 失败（`identity.wechat`/`ops.notify`/`safety.trip` 依赖方向合规）；
-新增契约测试 0 失败；`mobile-api.yaml` 通过 schema 校验；微信支付相关用例仅在 `wechat.pay.enabled=true` 下断言。
+新增契约测试 0 失败；`mobile-api.yaml` 通过 schema 校验；微信支付相关用例在开关默认关闭与显式开启两种上下文下断言（`WechatPayConfigTest`、`WechatPayEndpointTest`）。
 
 ## 7. 常见问题
 
@@ -242,7 +244,7 @@ cd miniprogram; npm run test
 
 ## 8. 回滚顺序（data-model §迁移与回滚）
 
-1. 关 `dianshi.wechat.pay.enabled`（支付入口置灰）。
+1. 关 `dianshi.wechat.pay-enabled`（支付入口置灰、端点返回 503）。
 2. 关微信登录入口（前端）；保留已签发 JWT 自然过期。
 3. `dianshi.trip.store=memory` 可临时回退行程开关实现。
 4. 4 张新表与迁移**保留不 DROP**（留痕）；`account`/`safety_event` 等基线表零改动。
@@ -271,4 +273,5 @@ cd miniprogram; npm run test
 补充（2026-12-10，Docker 恢复后）：T065 的 `TripPointRepositoryTest`（MySQL 8.0.36 + Flyway，8 用例）与
 `TripShareEndpointTest`（redis:7-alpine + MockMvc，5 用例）已补跑通过，13/13 无失败。
 
-未执行项：T040~T043（R1 闸门，微信支付验证通过前不合入）。T045 真机联调已于 2026-12-10 执行通过（见 M8.3）。
+R1 验证项：T040~T043 已按「默认关闭」实现骨架（开关关闭时端点 503、代收 bean 不加载；
+托管方真实代收客户端为桩，待 R1 接口文档与沙箱联调后替换）。T045 真机联调已于 2026-12-10 执行通过（见 M8.3）。

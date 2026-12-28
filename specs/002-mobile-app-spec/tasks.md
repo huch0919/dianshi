@@ -103,14 +103,16 @@
 
 ### 微信支付入账（R1 闸门 · US1-AC8，**验证通过前不得合入**）
 
-> **当前状态（2026-12-09）**：R1 未通过，T040~T043 均未实现、未合入；`dianshi.wechat.pay.enabled`
-> 默认 `false`，小程序下单页支付入口置灰并提示网页端/客服回退路径，`/v1/orders/{orderNo}/wechat-pay-params`
-> 不注册。待 R1 验证通过（clarity Q2 回退方式定论）后再按 T040→T043 顺序实现。
+> **当前状态（2026-12-10）**：R1 仍未验证通过。按用户决定先落地「默认关闭的完整骨架」：
+> `dianshi.wechat.pay-enabled=false`（默认）时 `WechatPayConfig` 不加载，代收 bean 不存在，
+> `/v1/orders/{orderNo}/wechat-pay-params` 返回 503，小程序支付页入口置灰并提示网页端/客服回退路径。
+> 托管方代收客户端当前为桩实现（直接 503），拿到托管方《支付通道与接口说明》与沙箱后替换为真实 HTTP 客户端，
+> 并通过 R1 验证后把 `dianshi.wechat.pay-enabled` 置 true。
 
-- [ ] T040 [US1] **[R1 闸门]** `backend/settlement/src/main/java/com/dianshi/settlement/escrow/WechatEscrowCollectService.java`：向**托管方**发起微信支付代收下单并取得小程序支付参数；复用 `EscrowDepositClient`/`EscrowCallbackController` 既有 DEPOSIT 回调语义，`OrderService.markEscrowDeposited` 状态机**零改动**，**MUST NOT** 引入平台商户号收款路径（宪法 II）（⛔ 按 R1 合入闸门保留未合入：微信支付入托管通道验证通过前不实现/不合入，`dianshi.wechat.pay.enabled` 默认 false）
-- [ ] T041 [US1] **[R1 闸门]** `backend/booking/src/main/java/com/dianshi/booking/web/OrderController.java`：新增 `POST /v1/orders/{orderNo}/wechat-pay-params`（**不改** `POST /v1/orders` 建单语义），受 `dianshi.wechat.pay.enabled` 开关保护（配合 T042 的注册方式）
-- [ ] T042 [US1] **[R1 闸门]** `backend/platform-bootstrap/src/main/java/com/dianshi/bootstrap/config/WechatPayConfig.java`：T040/T041 bean 的 `@ConditionalOnProperty("dianshi.wechat.pay.enabled", havingValue="true")` 注册；默认 false 时类不加载，确保未验证代码不进运行路径（回退具体方式待 R1/clarify Q2 结论，**不得预先写死**）
-- [ ] T043 [US1] **[R1 闸门]** `miniprogram/src/pages/parent/pay.tsx`：`Taro.requestPayment` 参数来自 T041，取消支付/支付成功但回写延迟均不产生新中间态，页面显示「支付处理中」并在下次打开自动刷新（spec Edge Cases）
+- [X] T040 [US1] **[R1 闸门]** `backend/settlement/src/main/java/com/dianshi/settlement/escrow/WechatEscrowCollectService.java`：向**托管方**发起微信支付代收下单并取得小程序支付参数；复用 `EscrowDepositClient`/`EscrowCallbackController` 既有 DEPOSIT 回调语义，`OrderService.markEscrowDeposited` 状态机**零改动**，**MUST NOT** 引入平台商户号收款路径（宪法 II）（✅ 2026-12-10 骨架：`WechatEscrowPayClient` 出站端口 + `WechatEscrowCollectService`（按 ACTIVE 微信绑定取 openid，未绑定 409、金额非法 400、托管方无返回 503）+ `SettlementPort.requestWechatPayParams`；无平台商户号路径，状态机零改动；真实托管方 HTTP 实现待 R1 接口文档）
+- [X] T041 [US1] **[R1 闸门]** `backend/booking/src/main/java/com/dianshi/booking/web/OrderController.java`：新增 `POST /v1/orders/{orderNo}/wechat-pay-params`（**不改** `POST /v1/orders` 建单语义），受 `dianshi.wechat.pay.enabled` 开关保护（配合 T042 的注册方式）（✅ 2026-12-10：缺 `Idempotency-Key` 400、非 CREATED 409、闸门关闭/托管方未配置 503；成功返回契约 `WechatPayParams`（JSON 键 `package` 已由 `@JsonProperty` 对齐）；建单语义未改）
+- [X] T042 [US1] **[R1 闸门]** `backend/platform-bootstrap/src/main/java/com/dianshi/bootstrap/config/WechatPayConfig.java`：T040/T041 bean 的 `@ConditionalOnProperty("dianshi.wechat.pay.enabled", havingValue="true")` 注册；默认 false 时类不加载，确保未验证代码不进运行路径（回退具体方式待 R1/clarify Q2 结论，**不得预先写死**）（✅ 2026-12-10：条件键实际为 `dianshi.wechat.pay-enabled`（与 `application.yml` 一致；`@ConditionalOnProperty` 不做宽松绑定，写成 `pay.enabled` 将永不命中）；默认不注册 bean，`WechatPayConfigTest` 2 用例断言开/关两种上下文）
+- [X] T043 [US1] **[R1 闸门]** `miniprogram/src/pages/parent/pay.tsx`：`Taro.requestPayment` 参数来自 T041，取消支付/支付成功但回写延迟均不产生新中间态，页面显示「支付处理中」并在下次打开自动刷新（spec Edge Cases）（✅ 2026-12-10：新增支付页并注册分包路由；关闭态按钮置灰且不调用接口；取消支付提示可重试且不造状态；支付后轮询订单详情（约 30s），未达托管态显示「处理中」；`order-new` 支付按钮改为跳转支付页）
 
 ### 契约测试与联调
 
