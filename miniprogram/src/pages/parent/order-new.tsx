@@ -1,7 +1,8 @@
 /**
  * 购买课时包页（T035）：createOrder（幂等键由 core/http 自动注入，页面重试复用同一个键）。
  * 支付入口按 WECHAT_PAY_ENABLED 渲染：R1 合入闸门默认关闭时按钮置灰并提示回退路径；
- * 本页 MUST NOT 实现支付流程，也不调用 wechat-pay-params。
+ * 打开时跳转独立支付页（pages/parent/pay，T043）完成 wechat-pay-params + requestPayment，
+ * 本页 MUST NOT 自行调用支付接口。
  */
 import { useState } from 'react'
 import { Button, Text, View } from '@tarojs/components'
@@ -114,15 +115,10 @@ export default function OrderNewPage() {
     }
   }
 
-  /** 支付入口：R1 闸门关闭时只提示回退路径；打开也不实现支付流程 */
+  /** 支付入口：闸门关闭时只提示回退路径；打开时进入独立支付页 */
   function handlePay(): void {
-    if (!WECHAT_PAY_ENABLED) return
-    Taro.showModal({
-      title: '在线支付',
-      content: '在线支付入口将在 R1 验证通过后开放。当前请先在既有网页端或联系客服完成支付。',
-      confirmText: '知道了',
-      showCancel: false,
-    }).catch(() => undefined)
+    if (!WECHAT_PAY_ENABLED || !order?.orderNo) return
+    openPage(buildPageUrl('/pages/parent/pay', { orderNo: order.orderNo }))
   }
 
   /** 下单成功后引导订阅课次相关提醒：模板缺失/拒绝只提示，不影响订单与履约（FR-115） */
@@ -225,7 +221,7 @@ export default function OrderNewPage() {
             </View>
           ) : (
             <View style={warnBannerStyle}>
-              <Text>在线支付流程尚未上线，请先在既有网页端/客服完成支付。</Text>
+              <Text>支付在独立页面完成，课时费进入第三方托管；如提示暂未开放，请改用网页端/客服。</Text>
             </View>
           )}
 

@@ -30,6 +30,7 @@ export default defineAppConfig({
         'trial-booking',
         'order-new',
         'order-detail',
+        'pay',
         'lesson-confirm',
         'review',
         'trip',
