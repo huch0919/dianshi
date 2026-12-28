@@ -197,7 +197,7 @@
 - [X] T077 [P] 性能与稳定性：主包 ≤2MB 分包校验、移动端首屏关键接口串行调用合并/缓存（目标 ≤1s）、崩溃/白屏率埋点上报与 ≤0.5% 会话告警（SC-107）（✅ `scripts/check-package-size.mjs` + `npm run check:size`（实测主包 0.35MB/分包 0.18MB）；`core/cache.ts` 首屏档案列表 30s 缓存并在建档/退出登录时失效；`core/telemetry.ts` 采集 ERROR/UNHANDLED_REJECTION/RENDER_ERROR 并按会话上报（`DIANSHI_TELEMETRY_URL` 未配置时仅本地缓冲），`AppErrorBoundary` 兜底渲染错误不白屏；≤0.5% 告警阈值由运营看板按 sessionId 换算）
 - [x] T078 [P] 安全加固清单：确认 AppSecret/模板 ID 不入仓不入业务库（仅环境变量/配置中心）、`wechat_binding.phone_ref` 指向 `ds_pii.pii_person.person_ref` 且域库无手机号明文、绑定与换绑审计可查、`/internal/escrow/deposit-callback` 未被移动端路径绕过（✅ 核查通过：`app-secret`/模板 ID 全为 `${ENV:}` 空默认；V23 仅存 `phone_ref`+加盐 `phone_hash`；`WechatBindingGuard` 写 `WECHAT_BIND`/`WECHAT_UNBIND` 审计；小程序源码无 `/internal` 引用，回调仍由 `X-Escrow-Signature` 验签承担）
 - [x] T079 文档回写：`docs/design.md` 增补移动端接入章节（认证链路、行程补齐、消息触达）与端点清单、`specs/001-baseline-platform-spec/risks.md` 更新 R1/R2 状态（✅ `design.md` §8.2 + §9 保留期更新；`risks.md` 追加「五、002 移动端风险状态」R1 未通过/R2 待锁定 + M1~M7）
-- [X] T080 运行 quickstart.md 全量校验（含后端 `clean package` 与契约测试集合）并记录结果（✅ `clean package` BUILD SUCCESS：96 套件/473 用例/0 失败/6 跳过（容器用例按名单排除）；契约与模块边界随全量通过；小程序 lint/tsc/test 9/build:weapp/check:size 通过；结果与排除清单记入 quickstart 第 9 节）
+- [X] T080 运行 quickstart.md 全量校验（含后端 `clean package` 与契约测试集合）并记录结果（✅ `clean package` BUILD SUCCESS：96 套件/473 用例/0 失败/6 跳过（容器用例按名单排除）；契约与模块边界随全量通过；小程序 lint/tsc/test 9/build:weapp/check:size 通过；结果与排除清单记入 quickstart 第 9 节；**2026-12-28 Docker 恢复后全量补跑**（`-Dapi.version=1.44` + `CI_ES_HOST=localhost` + compose 栈）：124 套件/608 用例/0 失败/6 跳过，此前排除的 23 个容器/ES 类全部通过，并修正 `LessonRepositoryTest` 两处与查询语义不符的断言，记录见 quickstart §9.1）
 
 ---
 

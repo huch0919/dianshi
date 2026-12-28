@@ -275,3 +275,38 @@ cd miniprogram; npm run test
 
 R1 验证项：T040~T043 已按「默认关闭」实现骨架（开关关闭时端点 503、代收 bean 不加载；
 托管方真实代收客户端为桩，待 R1 接口文档与沙箱联调后替换）。T045 真机联调已于 2026-12-10 执行通过（见 M8.3）。
+
+### 9.1 T080 容器用例全量补跑记录（2026-12-28）
+
+环境：Docker Desktop 引擎恢复（WSL2）+ `backend/deploy/docker-compose.yml` 中间件栈已启动（mysql/redis/es/rocketmq 均 healthy）。
+
+前置命令：Docker 引擎较新时 Testcontainers 需显式 API 版本（否则 `BadRequestException 400`）；ES 集成用例需 `CI_ES_HOST` 门控：
+```powershell
+$env:JAVA_HOME = 'D:\Program Files\JetBrains\IntelliJ IDEA Community Edition 2025.1.1.1\jbr'
+$env:CI_ES_HOST = 'localhost'
+& '...\mvn.cmd' -f backend/pom.xml clean package '-Dapi.version=1.44'
+```
+
+| 模块 | 套件结果 | 说明 |
+|---|---|---|
+| platform-common | 37 用例通过 | 含 `ModuleBoundaryTest` 5 条 |
+| identity | 39 用例通过 | 含 `GuardianConsentRepositoryTest`、`PiiPersonRepositoryTest`（MySQL） |
+| catalog | 53 用例通过 | 含 `TeacherRepositoryTest`、`TeacherIndexSyncTest`（ES） |
+| demand | 35 用例通过 | 含 `StudentDemandRepositoryTest` |
+| matching | 53 用例通过 | 含 `EsTeacherRecallTest`（ES） |
+| settlement | 49 用例通过 | 含 `EscrowCallbackTest`、`DailyReconcileJobTest` 等 9 个容器类 |
+| booking | 109 用例通过 | 含 `BookingFlowAcceptanceTest`、`LessonRepositoryTest`、`TrialOrderRepositoryTest` |
+| reputation | 44 用例通过 | 含 `ReputationDbAcceptanceTest`、`JdbcCreditLedgerRepositoryTest` |
+| safety | 60 用例通过 | 含 `SafetyRetentionTest`、`SharedRoomModelTest`、`RoomBookingServiceTest` |
+| ops | 37 用例通过 | 含 `OpsCaseServiceTest`（容器） |
+| platform-api | 74 用例通过 | 契约测试集合（WechatAuth/Notify/ChannelConsistency/ContractSchema 等） |
+| platform-bootstrap | 18 用例（6 跳过） | 跳过均为环境门控（FlywayBaseline/OutboxRealMq/RealDatabaseAcceptance×3/RedisIdempotencyReal） |
+
+**汇总**：124 个测试套件 / 608 个用例 / 0 失败 / 0 错误 / 6 跳过，BUILD SUCCESS。
+此前 T080 排除的 23 个容器/ES 类全部补跑通过。
+
+补跑中修正的测试缺陷（`LessonRepositoryTest`，此前被排除从未执行）：
+`listByTeacherFiltersTimeWindowUsingIdxTeacherTime` 原断言两处与查询语义不符——
+① 窗口 `[START+6d, START+21d)` 实际包含 L2(+7d) 与 L3(+14d)，却断言只返回 L2（已改为上界 `+10d`）；
+② `listByTeacher(999L, ...)` 本应返回归属 999 的 L9，却断言为空（已改为断言 L9，并另加未知教师 12345 为空）。
+生产代码 `LessonRepository` 语义正确，未改动。

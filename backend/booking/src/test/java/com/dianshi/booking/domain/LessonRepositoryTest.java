@@ -123,12 +123,16 @@ class LessonRepositoryTest {
         lessonRepository.insert(otherTeacher("L9"));
 
         Instant week2 = START.plusSeconds(6 * 24 * 3600);
-        Instant week4 = START.plusSeconds(21 * 24 * 3600);
-        assertThat(lessonRepository.listByTeacher(201L, week2, week4))
+        // 上界取第 10 天（[week2, week3) 仅覆盖第 7 天的 L2；第 14 天的 L3 不在窗口内）
+        Instant week3 = START.plusSeconds(10 * 24 * 3600);
+        assertThat(lessonRepository.listByTeacher(201L, week2, week3))
                 .extracting(Lesson::lessonNo).containsExactly("L2");
         assertThat(lessonRepository.listByTeacher(201L, null, null))
                 .extracting(Lesson::lessonNo).containsExactly("L1", "L2", "L3");
-        assertThat(lessonRepository.listByTeacher(999L, null, null)).isEmpty();
+        // 999 号教师仅一节课（otherTeacher 的 L9）；未知教师返回空
+        assertThat(lessonRepository.listByTeacher(999L, null, null))
+                .extracting(Lesson::lessonNo).containsExactly("L9");
+        assertThat(lessonRepository.listByTeacher(12345L, null, null)).isEmpty();
     }
 
     @Test
