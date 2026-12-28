@@ -125,6 +125,34 @@ npm run dev:weapp          # Taro 监听构建，产出 dist/
 平台账户余额恒为 0（日对账 `diff_amount=0`，复用基线对账断言）。取消支付/回写延迟不产生新中间态。
 **开关关闭时**：`503`，前端支付入口置灰并如实提示回退路径（回退方式由 R1 结论决定，**不得预先写死**）。
 
+#### M4.1 R1 联调前准备清单（待托管方资料到位后执行）
+
+> 只写流程与占位键，**接口字段、签名算法、错误码、沙箱地址一律以托管方正式文档为准，不预先编造**。
+> 当前代码：`dianshi.wechat.pay-enabled=false` 时 `WechatPayConfig` 不加载；置 `true` 时注册的是桩
+> `WechatEscrowPayClient`，直接抛 503「托管方微信代收接口尚未接入」。
+
+**一、需要外部提供的输入（缺一不可）**
+
+1. 托管方《支付通道与接口说明》：代收下单接口（地址、鉴权方式、请求/响应字段、幂等键约定、超时/重试、错误码）、
+   金额单位（是否分）、回调/对账约定；若涉及退款，另附退款接口说明。
+2. 托管方沙箱环境：base URL、商户号与证书/密钥、回调验签密钥、允许的回调来源 IP/域名。
+3. 微信侧：小程序 AppID（已配 `wxe60862877a0173ae`）、公众平台支付能力开通状态、支付回调地址与合法域名。
+4. R1 结论与 clarify Q2 回退方式：验证通过后「托管方代收」与「H5 收银台/网页端」的最终取舍由 R1 结论落档。
+
+**二、落地流程（按序）**
+
+1. 把托管方文档归档到 `specs/002-mobile-app-spec/`（文档缺失时不改写任何契约字段）。
+2. 在 `platform-bootstrap` 的 `WechatPayConfig` 内把桩 `WechatEscrowPayClient` 替换为真实 HTTP 客户端：
+   仅依赖 `WechatEscrowPayClient.PayCommand/PayOrder` 两个既有记录，不改 `WechatEscrowCollectService`、
+   不动 `OrderService.markEscrowDeposited` 状态机、**不得**引入平台商户号收款路径（宪法 II）。
+3. 新增配置键一律走环境变量注入（键名以托管方文档落地时为准，不入仓、不落默认值）；
+   已有键直接复用：`dianshi.wechat.pay-enabled`（开关，默认 false）、`dianshi.escrow.callback-secret`（回调验签）。
+4. 补适配器单测：幂等键透传、超时/网络失败的 503 映射、托管方错误码映射（不碰真实网络）。
+5. 沙箱开启：仅测试/预发环境设 `DIANSHI_WECHAT_PAY_ENABLED=true` 并注入沙箱变量；生产保持 `false`。
+6. 按上方 M4 场景在真机执行，同时跑既有对账断言（`diff_amount=0`、`escrowTxnNo` 与订单 1:1）。
+7. 通过后：更新 `specs/001-baseline-platform-spec/risks.md` 的 R1 状态与 clarify Q2 结论，
+   由发布者决定是否在生产打开开关；未通过则回退为 M4「开关关闭时」的置灰与提示路径，**不写死回退实现**。
+
 ### M5 教师履约链路（US2、FR-110~113）
 
 1. 绑定未入驻教师 → 看到入驻引导 → 手机拍照上传资质（`Taro.chooseImage`→文件上传→`POST /v1/teacher/applications`）。

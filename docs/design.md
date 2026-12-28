@@ -337,6 +337,23 @@ sequenceDiagram
   订阅 `notify`/`settlement`/`lesson-confirmed`，由 `NotifyEventConsumer` 解析接收人后调用
   `SubscribeMessageService.deliver`；接收人解析经 `NotifyAudiencePort` 适配，ops 不依赖业务模块。
 
+微信支付入托管（US1-AC8，R1 合入闸门，默认关闭）：
+
+- 现状：`dianshi.wechat.pay-enabled=false` 时 `WechatPayConfig` 不加载，`POST /v1/orders/{orderNo}/wechat-pay-params`
+  返回 `503`；置 `true` 时注册的是桩 `WechatEscrowPayClient`（直接 503），真实代收客户端待托管方文档与沙箱。
+- 代码边界：booking 经 `SettlementPort.requestWechatPayParams` 调 settlement；settlement 由
+  `WechatEscrowCollectService` 按 ACTIVE 微信绑定取 openid 后调用 `WechatEscrowPayClient` 端口；
+  支付结果只由托管方回调既有 `POST /internal/escrow/deposit-callback` 推进（`markEscrowDeposited` 状态机零改动），
+  **不引入平台商户号收款路径**（宪法 II）。
+- R1 联调前需外部提供：托管方《支付通道与接口说明》（代收下单/回调/对账，涉及退款另附）、沙箱地址与商户凭据、
+  回调验签密钥、微信侧支付能力与域名配置；接口字段、签名算法、错误码一律以正式文档为准，不预先编造。
+- 落地流程：归档托管方文档 → 在 `WechatPayConfig` 把桩替换为真实 HTTP 客户端（仅依赖
+  `WechatEscrowPayClient.PayCommand/PayOrder`）→ 新增配置键全部环境变量注入（键名以文档为准、不入仓）→
+  补适配器单测（幂等键透传、超时/错误码映射）→ 仅测试/预发环境开 `DIANSHI_WECHAT_PAY_ENABLED=true` 按
+  quickstart M4 真机验证（`escrowTxnNo` 与订单 1:1、日对账 `diff_amount=0`）→ 通过后更新
+  `specs/001-baseline-platform-spec/risks.md` 的 R1 与 clarify Q2 结论；未通过保持关闭并按置灰+提示路径回退。
+- 已有可复用配置键：`dianshi.wechat.pay-enabled`（开关，默认 false）、`dianshi.escrow.callback-secret`（回调验签）。
+
 ---
 
 ## 9. 定时任务
@@ -394,6 +411,9 @@ java -jar platform-bootstrap/target/platform-bootstrap-0.1.0-SNAPSHOT.jar
 | `dianshi.notify.templates.*` | `DIANSHI_TPL_*` | 空 | 四类事件模板 ID（来自配置中心，不硬编码） |
 | `dianshi.auth.dev-token-enabled` | `DIANSHI_AUTH_DEV_TOKEN_ENABLED` | `true` | dev 简化登录端点开关，生产置 `false`（T015） |
 | `dianshi.auth.public-prefixes` | `DIANSHI_AUTH_PUBLIC_PREFIXES` | `/v1/auth/` | 匿名放行前缀；生产收紧为 `/v1/auth/wechat/` |
+
+> R1 通过后落地真实代收客户端所需的新增配置键（沙箱地址、商户号、证书/密钥等）**暂不预置**在 `application.yml`：
+> 键名以托管方正式文档为准，落地时一律经环境变量注入、不入仓、不落默认值（流程见 §8.2「微信支付入托管」）。
 
 ### 10.3 前端
 
